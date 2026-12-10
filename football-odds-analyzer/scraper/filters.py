@@ -110,7 +110,21 @@ def evaluate_match(
     favorite_max: float = config.FAVORITE_MAX_ODDS,
     outsider_min: float = config.OUTSIDER_MIN_ODDS,
 ) -> FilterResult:
-    """Applique toutes les règles dans l'ordre et renvoie le premier motif de rejet."""
+    """Applique toutes les règles dans l'ordre et renvoie le premier motif de rejet.
+
+    Les coupes continentales de clubs listées dans leagues.yaml (section « continental ») sont
+    acceptées à toutes les phases : elles échappent au filtre « coupe » et au filtre de niveau.
+    """
+    known = leagues.get(normalize_path(raw.league_path))
+    if known is not None and known.continental:
+        if not raw.has_odds:
+            return FilterResult(False, REJECT_ODDS_MISSING, "Cotes 1X2 N/D", known)
+        if not odds_within_thresholds(raw.odds_home, raw.odds_away, favorite_max, outsider_min):
+            fav, out = min(raw.odds_home, raw.odds_away), max(raw.odds_home, raw.odds_away)
+            return FilterResult(False, REJECT_ODDS, f"Cotes hors seuils : favori {fav:.2f} (seuil < {favorite_max:.2f}), "
+                                                    f"outsider {out:.2f} (seuil > {outsider_min:.2f})", known)
+        return FilterResult(True, league=known, favorite_side=pick_favorite(raw.odds_home, raw.odds_away))
+
     if is_cup_competition(raw.league_path, raw.league_label, raw.country_label):
         return FilterResult(False, REJECT_CUP, f"Coupe/hors championnat : {raw.league_label or raw.league_path}")
 

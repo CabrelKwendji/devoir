@@ -43,18 +43,40 @@ def _assign_entries(url: str | None, home: str, away: str,
     return h, a
 
 
-def _form(entry: StandingEntry | None) -> tuple[list[C.FixtureResult] | None, list[dict]]:
-    if entry is None:
-        return None, []
+def _form_rows(team: str, matches: list) -> tuple[list[C.FixtureResult], list[dict]]:
+    """Derniers matchs (objets avec date/home/away/home_goals/away_goals) vus du côté de `team`."""
     results, display = [], []
-    for fm in entry.form[: config.FORM_MATCHES]:
-        is_home = _same(fm.home, entry.name) if not _same(fm.away, entry.name) else False
+    for fm in matches[: config.FORM_MATCHES]:
+        is_home = _same(fm.home, team) if not _same(fm.away, team) else False
         gf, ga = (fm.home_goals, fm.away_goals) if is_home else (fm.away_goals, fm.home_goals)
         r = C.FixtureResult(gf, ga)
         results.append(r)
         display.append({"date": fm.date, "opponent": fm.away if is_home else fm.home,
                         "venue": "D" if is_home else "E", "score": f"{gf}-{ga}", "outcome": r.outcome})
     return results, display
+
+
+def _form(entry: StandingEntry | None) -> tuple[list[C.FixtureResult] | None, list[dict]]:
+    if entry is None:
+        return None, []
+    return _form_rows(entry.name, entry.form)
+
+
+def _is_national_league(path: str) -> bool:
+    from scraper.filters import INTERNATIONAL_COUNTRIES, is_cup_competition
+
+    return bool(path) and path.split("/")[0] not in INTERNATIONAL_COUNTRIES and not is_cup_competition(path)
+
+
+def _national_form(team: str, previous: dict[str, list[H2HResult]] | None) -> tuple[list[C.FixtureResult] | None, list[dict]]:
+    """Forme en championnat national à partir des sections « Previous Matches » de la page du match."""
+    if not previous:
+        return None, []
+    key = next((k for k in previous if _same(k, team)), None)
+    if key is None:
+        return None, []
+    league_rows = [r for r in previous[key] if _is_national_league(r.competition_path)]
+    return _form_rows(key, league_rows)
 
 
 def _h2h(results: list[H2HResult] | None, favorite: str, outsider: str) -> list[C.H2HMatch] | None:
@@ -73,7 +95,9 @@ def _h2h(results: list[H2HResult] | None, favorite: str, outsider: str) -> list[
 def build_analysis(*, home: str, away: str, favorite_side: str, url: str | None,
                    odds: tuple[float | None, float | None, float | None],
                    standings: dict[str, StandingEntry] | None,
-                   h2h: list[H2HResult] | None) -> dict:
+                   h2h: list[H2HResult] | None,
+                   continental: bool = False,
+                   previous: dict[str, list[H2HResult]] | None = None) -> dict:
     """Calcule score, verdict, probabilité implicite et détails (même format que l'analyse API-Football)."""
     favorite, outsider = (home, away) if favorite_side == "home" else (away, home)
     o1, ox, o2 = odds
@@ -85,15 +109,23 @@ def build_analysis(*, home: str, away: str, favorite_side: str, url: str | None,
     if standings:
         h_entry, a_entry = _assign_entries(url, home, away, standings)
         if h_entry is None or a_entry is None:
-            notes.append("équipe absente du classement OddsPortal")
+            notes.append("équipe absente du classement de la compétition" if continental
+                         else "équipe absente du classement OddsPortal")
     else:
-        notes.append("classement OddsPortal N/D")
+        notes.append("pas de classement pour cette phase (qualifications)" if continental else "classement OddsPortal N/D")
     fav_e, out_e = (h_entry, a_entry) if favorite_side == "home" else (a_entry, h_entry)
 
     row = lambda e: C.StandingRow(e.rank, e.points, e.played) if e else None  # noqa: E731
     c1 = C.standings_criterion(row(fav_e), row(out_e))
-    fav_res, fav_disp = _form(fav_e)
-    out_res, out_disp = _form(out_e)
+    if continental:
+        # Coupe continentale : peu de matchs dans la compétition, la forme vient du championnat national
+        fav_res, fav_disp = _national_form(favorite, previous)
+        out_res, out_disp = _national_form(outsider, previous)
+        if fav_res is None or out_res is None:
+            notes.append("forme en championnat national N/D (page du match non lue)")
+    else:
+        fav_res, fav_disp = _form(fav_e)
+        out_res, out_disp = _form(out_e)
     c2 = C.form_criterion(fav_res, out_res)
     c2.data["favorite"]["matches"] = fav_disp
     c2.data["outsider"]["matches"] = out_disp
@@ -110,6 +142,7 @@ def build_analysis(*, home: str, away: str, favorite_side: str, url: str | None,
         "error": None,
         "details": {
             "source": SOURCE,
+            "competition": "continental" if continental else "championnat",
             "notes": notes,
             "teams": {"favorite": {"id": (fav_e.team_id if fav_e else None), "name": favorite},
                       "outsider": {"id": (out_e.team_id if out_e else None), "name": outsider}},

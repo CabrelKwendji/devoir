@@ -78,6 +78,10 @@ FORM_XPARAM_RE = re.compile(r"\[b\]\s*(\d+)\s*:\s*(\d+)\s*\[/b\]\s*\((.+?)\s+-\s
 # et lignes <a href="/football/h2h/...#ID"> contenant <p>JJ/Mois</p>, <span>score dom.</span>,
 # <p>domicile</p>, <p>extérieur</p>, <span>score ext.</span>.
 H2H_TITLE_RE = re.compile(r"^\s*H2H Results\s*$")
+# Sections « Previous Matches: <équipe> » : mêmes lignes que le H2H, toutes compétitions
+PREVIOUS_TITLE_RE = re.compile(r"^\s*Previous Matches:\s*(.+?)\s*$")
+# Suffixe de saison dans les liens de compétition (premier-league-2016-2017 -> premier-league)
+SEASON_SUFFIX_RE = re.compile(r"-\d{4}(?:-\d{4})?$")
 SEASON_RE = re.compile(r"(\d{4})(?:[/-](\d{4}))?\s*$")
 H2H_DATE_RE = re.compile(r"^(\d{1,2})/([A-Za-z]{3})$")
 # ID d'équipe dans un lien h2h : /football/h2h/<slug>-<ID>/<slug>-<ID>/

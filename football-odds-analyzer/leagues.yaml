@@ -82,3 +82,14 @@ leagues:
   - {oddsportal: south-korea/k-league-2, name: K League 2, country: Corée du Sud, tier: 2, api_football_id: 293}
   - {oddsportal: saudi-arabia/saudi-professional-league, aliases: [saudi-arabia/saudi-pro-league], name: Saudi Pro League, country: Arabie saoudite, tier: 1, api_football_id: 307}
   - {oddsportal: australia/a-league, name: A-League, country: Australie, tier: 1, api_football_id: 188}
+
+# Compétitions continentales de clubs : TOUTES les phases sont acceptées (qualifications,
+# barrages, phase de ligue / de groupes, phase finale), malgré l'exclusion générale des coupes.
+# Analyse : classement = tableau de la compétition (phase de ligue / groupes) quand il existe ;
+# forme = 3 derniers matchs de CHAMPIONNAT NATIONAL de chaque club ; H2H = toutes compétitions.
+continental:
+  - {oddsportal: europe/champions-league, name: Ligue des champions, country: Europe (UEFA), tier: 1}
+  - {oddsportal: europe/europa-league, name: Ligue Europa, country: Europe (UEFA), tier: 1}
+  - {oddsportal: europe/conference-league, aliases: [europe/europa-conference-league], name: Ligue Conférence, country: Europe (UEFA), tier: 1}
+  - {oddsportal: asia/afc-champions-league, aliases: [asia/afc-champions-league-elite], name: Ligue des champions AFC Élite, country: Asie (AFC), tier: 1}
+  - {oddsportal: asia/afc-champions-league-2, aliases: [asia/afc-champions-league-two, asia/afc-cup], name: Ligue des champions AFC 2, country: Asie (AFC), tier: 1}

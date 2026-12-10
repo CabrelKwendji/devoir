@@ -172,10 +172,16 @@ async def _analyze_oddsportal(match_ids: list[str]) -> int:
                 raw = RawMatch(m.id, m.url, m.kickoff, m.league_path, m.country, m.league, m.home, m.away,
                                m.odds_home, m.odds_draw, m.odds_away, m.odds_source)
                 side = m.favorite_side
+            from scraper.leagues import default_leagues
+
+            info = default_leagues().get(raw.league_path)
+            continental = bool(info and info.continental)
             table = await scraper.standings(raw.league_path)
             h2h = await scraper.h2h(raw)
+            previous = await scraper.previous_matches(raw) if continental else None
             res = build_analysis(home=raw.home, away=raw.away, favorite_side=side, url=raw.url,
-                                 odds=(raw.odds_home, raw.odds_draw, raw.odds_away), standings=table, h2h=h2h)
+                                 odds=(raw.odds_home, raw.odds_draw, raw.odds_away), standings=table, h2h=h2h,
+                                 continental=continental, previous=previous)
             with session_scope() as s:
                 a = s.get(Analysis, mid) or Analysis(match_id=mid)
                 a.computed_at = now_local()

@@ -105,9 +105,12 @@ async def _scrape(days_ahead: int) -> tuple[list[RawMatch], dict[str, tuple], di
                 try:
                     table = await scraper.standings(raw.league_path)
                     h2h = await scraper.h2h(raw)
+                    continental = bool(res.league and res.league.continental)
+                    previous = await scraper.previous_matches(raw) if continental else None
                     analyses[raw.match_id] = build_analysis(
                         home=raw.home, away=raw.away, favorite_side=res.favorite_side, url=raw.url,
-                        odds=(raw.odds_home, raw.odds_draw, raw.odds_away), standings=table, h2h=h2h)
+                        odds=(raw.odds_home, raw.odds_draw, raw.odds_away), standings=table, h2h=h2h,
+                        continental=continental, previous=previous)
                 except Exception as exc:  # une analyse ratée ne doit pas bloquer l'extraction
                     log.exception("Analyse OddsPortal échouée pour %s", raw.match_id)
                     analyses[raw.match_id] = {"score": 0, "verdict": "Analyse impossible", "error": str(exc)[:300],

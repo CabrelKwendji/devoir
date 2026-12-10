@@ -98,6 +98,7 @@ def summarize(rows: list[dict]) -> dict:
         groups["niveau"][f"N{r['tier']}"].append(r)
         if r.get("risk"):
             groups["profil de risque"][r["risk"]].append(r)
+        groups["compétition"]["coupe continentale" if r.get("kind") == "continental" else "championnat"].append(r)
         lo = min(int(r["fav_odds"] * 10) / 10, 1.6)
         groups["cote_favori"][f"{lo:.1f}–{lo + 0.1:.1f}" if lo < 1.6 else "1.6–1.69"].append(r)
         for name, st in r["statuses"].items():
@@ -154,7 +155,8 @@ def evaluate(preds: dict[str, dict], results: dict) -> tuple[list[dict], list[di
                 "implied": implied_probability(fav_odds, m["ox"], out_odds),
                 "score": a["score"], "verdict": verdict(a["score"]) if a["score"] is not None else "N/D",
                 "statuses": a["statuses"], "prediction_at": m["_stamp"],
-                "risk": rk["profile"], "risk_signals": rk["signals"]}
+                "risk": rk["profile"], "risk_signals": rk["signals"],
+                "kind": m.get("kind") or "championnat"}
         if r is None or not r.finished:
             pending.append({**base, "status": r.status if r else "introuvable"})
             continue

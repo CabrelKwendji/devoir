@@ -17,6 +17,11 @@ class LeagueInfo:
     country: str
     tier: int
     api_football_id: int | None = None
+    kind: str = "league"  # "league" (championnat national) | "continental" (coupe continentale de clubs)
+
+    @property
+    def continental(self) -> bool:
+        return self.kind == "continental"
 
 
 def normalize_path(path: str) -> str:
@@ -34,16 +39,18 @@ def load_leagues(path: Path | None = None) -> dict[str, LeagueInfo]:
     with open(path, encoding="utf-8") as fh:
         data = yaml.safe_load(fh) or {}
     index: dict[str, LeagueInfo] = {}
-    for entry in data.get("leagues", []):
-        info = LeagueInfo(
-            path=normalize_path(entry["oddsportal"]),
-            name=str(entry["name"]),
-            country=str(entry["country"]),
-            tier=int(entry["tier"]),
-            api_football_id=entry.get("api_football_id"),
-        )
-        for p in [entry["oddsportal"], *(entry.get("aliases") or [])]:
-            index[normalize_path(p)] = info
+    for kind, key in (("league", "leagues"), ("continental", "continental")):
+        for entry in data.get(key) or []:
+            info = LeagueInfo(
+                path=normalize_path(entry["oddsportal"]),
+                name=str(entry["name"]),
+                country=str(entry["country"]),
+                tier=int(entry.get("tier", 1)),
+                api_football_id=entry.get("api_football_id"),
+                kind=kind,
+            )
+            for p in [entry["oddsportal"], *(entry.get("aliases") or [])]:
+                index[normalize_path(p)] = info
     return index
 
 

@@ -22,6 +22,7 @@ from sqlalchemy import select
 
 import config
 from analysis.risk import risk_profile
+from scraper.leagues import default_leagues
 from database import Match, RejectedMatch, ScrapeRun, init_db, now_local, session_scope
 
 MAX_REJECTS = 400
@@ -82,6 +83,8 @@ def build_snapshot() -> dict:
                 "source": m.odds_source, "url": m.url,
                 "sports": sports,
                 "risk": risk_profile(m.favorite_odds, sports),
+                "kind": "continental" if (default_leagues().get(m.league_path) and
+                                          default_leagues()[m.league_path].continental) else "championnat",
                 "analysis_error": m.analysis.error if m.analysis else None,
             })
         since = run.started_at if run else start

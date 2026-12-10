@@ -170,7 +170,7 @@ details summary { cursor: pointer; font-weight: 600; }
   <header class="top">
     <div class="brand">
       <h1>Favori Confirmé</h1>
-      <p class="muted">Repère chaque jour sur OddsPortal les matchs de championnat où un favori net (cote &lt; seuil) affronte un outsider (cote &gt; seuil), puis vérifie avec les données d'OddsPortal le classement, la forme et les confrontations directes.</p>
+      <p class="muted">Repère chaque jour sur OddsPortal les matchs de championnat et de coupes continentales (Ligue des champions, Ligue Europa, Ligue Conférence, AFC) où un favori net (cote &lt; seuil) affronte un outsider (cote &gt; seuil), puis vérifie avec les données d'OddsPortal le classement, la forme et les confrontations directes.</p>
     </div>
     <div class="small muted" id="storeInfo">Chargement…</div>
   </header>
@@ -231,12 +231,24 @@ const LEAGUES = [
   ["Japon","Japan","J1 League",1],["Japon","Japan","J2 League",2],
   ["Corée du Sud","South Korea","K League 1",1],["Corée du Sud","South Korea","K League 2",2],
   ["Arabie saoudite","Saudi Arabia","Saudi Pro League",1],["Australie","Australia","A-League",1],
+  /* Coupes continentales de clubs : toutes les phases (qualifications, ligue/groupes, phase finale) */
+  ["Europe (UEFA)","Europe","Ligue des champions",1,"continental"],["Europe (UEFA)","Europe","Champions League",1,"continental"],
+  ["Europe (UEFA)","Europe","Ligue Europa",1,"continental"],["Europe (UEFA)","Europe","Europa League",1,"continental"],
+  ["Europe (UEFA)","Europe","Ligue Conférence",1,"continental"],["Europe (UEFA)","Europe","Conference League",1,"continental"],
+  ["Asie (AFC)","Asia","Ligue des champions AFC Élite",1,"continental"],["Asie (AFC)","Asia","AFC Champions League",1,"continental"],["Asie (AFC)","Asia","AFC Champions League Elite",1,"continental"],
+  ["Asie (AFC)","Asia","Ligue des champions AFC 2",1,"continental"],["Asie (AFC)","Asia","AFC Champions League 2",1,"continental"],["Asie (AFC)","Asia","AFC Cup",1,"continental"],
 ];
 const slug = s => String(s ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const LEAGUE_INDEX = new Map();
-for (const [fr, en, name, tier] of LEAGUES) {
-  for (const c of [fr, en]) LEAGUE_INDEX.set(slug(c) + "|" + slug(name), { country: fr, name, tier });
+for (const [fr, en, name, tier, kind] of LEAGUES) {
+  for (const c of [fr, en]) LEAGUE_INDEX.set(slug(c) + "|" + slug(name), { country: fr, name, tier, kind: kind || "league" });
 }
+function isContinental(r) {
+  if (r.kind) return r.kind === "continental";
+  const hit = LEAGUE_INDEX.get(slug(r.country) + "|" + slug(r.league));
+  return !!hit && hit.kind === "continental";
+}
+const tierLabel = r => isContinental(r) ? (/afc|asie|asia/i.test(r.country || "") ? "AFC" : "UEFA") : "N" + nd(leagueTier(r));
 
 /* ---------- Filtres (même logique que scraper/filters.py) ---------- */
 const INTL = new Set(["world","monde","europe","south-america","north-central-america","asia","asie","africa","afrique","oceania","international"]);
@@ -256,6 +268,11 @@ function leagueTier(r) {
 function favSide(r) { return r.o1 <= r.o2 ? "home" : "away"; }
 function withinThresholds(o1, o2, fmax, omin) { return Math.min(o1, o2) < fmax && Math.max(o1, o2) > omin; }
 function evaluate(r, th) {
+  if (isContinental(r)) {
+    if (![r.o1, r.ox, r.o2].every(Number.isFinite)) return { kept: false, code: "cotes_nd", reason: "Cotes 1X2 incomplètes" };
+    if (!withinThresholds(r.o1, r.o2, th.fav, th.out)) return { kept: false, code: "cotes_hors_seuils", reason: "Favori " + fmt2(Math.min(r.o1, r.o2)) + " (seuil < " + fmt2(th.fav) + "), outsider " + fmt2(Math.max(r.o1, r.o2)) + " (seuil > " + fmt2(th.out) + ")" };
+    return { kept: true, tier: 1, side: favSide(r) };
+  }
   if (isCup(r.league, r.country)) return { kept: false, code: "coupe", reason: "Coupe ou compétition hors championnat : " + r.league };
   const tier = leagueTier(r);
   if (tier == null) return { kept: false, code: "non_reference", reason: "Championnat absent du référentiel et niveau non renseigné : " + r.country + " · " + r.league };
@@ -358,7 +375,7 @@ function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch
 const S = {
   rows: [], loaded: false, store: "memoire", snap: null,
   th: Object.assign({ fav: 1.70, out: 4.00, tier: 2 }, lsGet("fc.th", {})),
-  f: { date: "", country: "", league: "" },
+  f: { date: "", country: "", league: "", comp: "" },
   onlyFull: false, sort: "score", editing: null, rejectCode: "", hideRisky: false, bilan: null, bilanGroup: "score", showPast: false,
 };
 const EXAMPLES = [
@@ -387,7 +404,7 @@ function setStoreInfo() {
     : S.store === "local" ? "Vos saisies sont enregistrées dans ce navigateur uniquement."
     : "Mode sans sauvegarde : vos saisies seront perdues à la fermeture.";
   const snap = S.snap && S.snap.extracted_at
-    ? "Dernière extraction OddsPortal : " + fmtStamp(S.snap.extracted_at) + " · " + (S.snap.matches || []).length + " matchs de championnat éligibles sur " + nd(S.snap.found) + " lus."
+    ? "Dernière extraction OddsPortal : " + fmtStamp(S.snap.extracted_at) + " · " + (S.snap.matches || []).length + " matchs éligibles sur " + nd(S.snap.found) + " lus."
     : "Aucune extraction OddsPortal reçue pour l'instant.";
   el.innerHTML = "<div><strong>" + esc(snap) + "</strong></div><div>" + esc(where) + "</div>";
 }
@@ -546,6 +563,7 @@ function renderMatchs(kept) {
   const opts = (vals, cur, label) => '<option value="">' + label + "</option>" + [...new Set(vals)].sort().map(x => '<option' + (x === cur ? " selected" : "") + ' value="' + esc(x) + '">' + esc(x) + "</option>").join("");
   const base = kept.map(x => x.r);
   const list = base.filter(r => (!S.f.date || dayOf(r.kickoff) === S.f.date) && (!S.f.country || r.country === S.f.country) && (!S.f.league || r.league === S.f.league))
+    .filter(r => !S.f.comp || (S.f.comp === "continental") === isContinental(r))
     .filter(r => !S.hideRisky || riskOf(r).profile !== "à risque")
     .sort((a, b) => String(a.kickoff).localeCompare(String(b.kickoff)));
   const body = list.map(r => {
@@ -555,7 +573,7 @@ function renderMatchs(kept) {
     return "<tr>" +
       '<td class="when">' + fmtWhen(r.kickoff) + "</td>" +
       "<td>" + esc(r.country) + "</td>" +
-      "<td>" + esc(r.league) + ' <span class="tier">N' + nd(leagueTier(r)) + "</span></td>" +
+      "<td>" + esc(r.league) + ' <span class="tier">' + tierLabel(r) + "</span></td>" +
       '<td class="' + (side === "home" ? "fav-name" : "") + '">' + esc(r.home) + "</td>" +
       '<td class="' + (side === "away" ? "fav-name" : "") + '">' + esc(r.away) + "</td>" +
       '<td class="c">' + odd(r.o1, "home") + '</td><td class="c">' + odd(r.ox, "") + '</td><td class="c">' + odd(r.o2, "away") + "</td>" +
@@ -571,6 +589,7 @@ function renderMatchs(kept) {
       '<label for="fDate">Date<select id="fDate" name="date">' + opts(base.map(r => dayOf(r.kickoff)), S.f.date, "Toutes") + "</select></label>" +
       '<label for="fCountry">Pays<select id="fCountry" name="country">' + opts(base.map(r => r.country), S.f.country, "Tous") + "</select></label>" +
       '<label for="fLeague">Ligue<select id="fLeague" name="league">' + opts(base.filter(r => !S.f.country || r.country === S.f.country).map(r => r.league), S.f.league, "Toutes") + "</select></label>" +
+      '<label for="fComp">Compétition<select id="fComp"><option value="">Toutes</option><option value="league"' + (S.f.comp === "league" ? " selected" : "") + '>Championnats</option><option value="continental"' + (S.f.comp === "continental" ? " selected" : "") + ">Coupes continentales</option></select></label>" +
       '<label for="thFav">Cote favori &lt;<input id="thFav" type="number" step="0.01" min="1.01" value="' + S.th.fav.toFixed(2) + '"></label>' +
       '<label for="thOut">Cote outsider &gt;<input id="thOut" type="number" step="0.01" min="1.01" value="' + S.th.out.toFixed(2) + '"></label>' +
       '<label for="thTier">Niveau max.<select id="thTier">' + [1, 2, 3].map(t => "<option" + (t === S.th.tier ? " selected" : "") + ">" + t + "</option>").join("") + "</select></label>" +
@@ -639,12 +658,14 @@ function renderAnalyse(kept) {
     const odd = (v, s) => '<span class="odd ' + (s === side ? "fav" : s ? "out" : "") + '">' + fmt2(v) + "</span>";
     return '<article class="card" id="card-' + esc(r.id) + '">' +
       '<div class="card-head"><div>' +
-        '<div class="meta">' + fmtWhen(r.kickoff) + " · " + esc(r.country) + " · " + esc(r.league) + " (N" + nd(leagueTier(r)) + ")</div>" +
+        '<div class="meta">' + fmtWhen(r.kickoff) + " · " + esc(r.country) + " · " + esc(r.league) + " (" + tierLabel(r) + ")</div>" +
         '<div class="teams"><span class="' + (side === "home" ? "t-fav" : "t-out") + '">' + esc(r.home) + '</span><span class="vs">vs</span><span class="' + (side === "away" ? "t-fav" : "t-out") + '">' + esc(r.away) + "</span></div>" +
         '<div class="row small">1 ' + odd(r.o1, "home") + " X " + odd(r.ox, "") + " 2 " + odd(r.o2, "away") + '<span class="muted">' + esc(r.source || "") + "</span></div>" +
       '</div><div class="score"><div class="big s' + a.score + '">' + a.score + '/3</div><div class="verdict">' + a.verdict + "</div></div></div>" +
       (() => { const rk = riskOf(r); return '<div class="card-risk"><div class="row small">Profil ' + riskBadge(rk) + "</div>" + (rk.signals.length ? '<ul class="signals">' + rk.signals.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>" : '<span class="small muted">Aucun signal d\'alerte.</span>') + "</div>"; })() +
-      '<div class="crit">' + critBlock(by["Classement"], "Classement") + critBlock(by["Forme"], "Forme (3 derniers)") + critBlock(by["H2H"], "H2H (5 dernières)") + "</div>" +
+      '<div class="crit">' + (isContinental(r)
+        ? critBlock(by["Classement"], "Classement (compétition)") + critBlock(by["Forme"], "Forme (championnat national)") + critBlock(by["H2H"], "H2H (toutes compét.)")
+        : critBlock(by["Classement"], "Classement") + critBlock(by["Forme"], "Forme (3 derniers)") + critBlock(by["H2H"], "H2H (5 dernières)")) + "</div>" +
       '<div class="card-foot"><span>Probabilité implicite démarginée de ' + esc(favName(r)) + " : <strong class=\"num\">" + pct(a.implied) + "</strong>" +
         " · Données : " + esc(r.overlay ? "saisie personnelle" : (r.sports && r.sports.origin) || "saisie") + (r.sports && Array.isArray(r.sports.notes) && r.sports.notes.length ? " (" + esc(r.sports.notes.join(", ")) + ")" : "") + "</span>" +
       (r.example ? "<span>Exemple fictif</span>" : '<button data-act="edit" data-id="' + esc(r.id) + '">Modifier les données</button>') + "</div>" +
@@ -675,7 +696,7 @@ function renderRejets(list) {
       '<tr><td colspan="5" class="empty">Aucun match rejeté.</td></tr>') +
     "</tbody></table></div>" +
     (counts ? '<p class="small muted">Rejets de la dernière extraction OddsPortal : ' + esc(counts) + (S.snap.rejects_truncated ? " (" + S.snap.rejects_truncated + " non affichés)" : "") + ".</p>" : "") +
-    '<p class="small muted">Les rejets « cotes hors seuils » sont recalculés à chaque changement de seuil. Exclus : coupes, compétitions européennes et internationales, amicaux, barrages, qualifications ; divisions au-delà du niveau maximal ; championnats absents du référentiel quand le niveau n\'est pas renseigné.</p>' +
+    '<p class="small muted">Les rejets « cotes hors seuils » sont recalculés à chaque changement de seuil. Exclus : coupes nationales, compétitions internationales autres que les coupes continentales de clubs suivies (Ligue des champions, Ligue Europa, Ligue Conférence, AFC), amicaux, barrages ; divisions au-delà du niveau maximal ; championnats absents du référentiel quand le niveau n\'est pas renseigné.</p>' +
   "</div>";
 }
 
@@ -703,7 +724,7 @@ function riskBadge(rk) {
 }
 
 /* ---------- Bilan des résultats ---------- */
-const GROUP_LABELS = { "score": "Score de confirmation", "profil de risque": "Profil de risque", "verdict": "Verdict", "cote_favori": "Cote du favori", "lieu_favori": "Favori à domicile / à l'extérieur", "niveau": "Division", "critère Classement": "Critère Classement", "critère Forme": "Critère Forme", "critère H2H": "Critère H2H" };
+const GROUP_LABELS = { "score": "Score de confirmation", "profil de risque": "Profil de risque", "compétition": "Championnat ou coupe continentale", "verdict": "Verdict", "cote_favori": "Cote du favori", "lieu_favori": "Favori à domicile / à l'extérieur", "niveau": "Division", "critère Classement": "Critère Classement", "critère Forme": "Critère Forme", "critère H2H": "Critère H2H" };
 const ST_LABEL = { favorable: "✅ favorable", defavorable: "❌ défavorable", neutre: "⚪ neutre" };
 function bar(b) { const n = b.n || 1; return '<div class="bar" aria-hidden="true"><i class="bw" style="width:' + (100 * b.victoires / n) + '%"></i><i class="bd" style="width:' + (100 * b.nuls / n) + '%"></i><i class="bl" style="width:' + (100 * b.defaites / n) + '%"></i></div>'; }
 const p1 = v => v == null ? NA : String(v).replace(".", ",") + " %";
@@ -858,6 +879,7 @@ document.addEventListener("change", ev => {
   if (t.id === "fDate") S.f.date = t.value;
   else if (t.id === "fCountry") { S.f.country = t.value; S.f.league = ""; }
   else if (t.id === "fLeague") S.f.league = t.value;
+  else if (t.id === "fComp") S.f.comp = t.value;
   else if (t.id === "thFav" || t.id === "thOut" || t.id === "thTier") {
     const fav = num(val("thFav")), out = num(val("thOut")), tier = num(val("thTier"));
     if (fav && fav > 1) S.th.fav = fav; if (out && out > 1) S.th.out = out; if (tier) S.th.tier = tier;

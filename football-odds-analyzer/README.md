@@ -33,6 +33,7 @@ OddsPortal (Playwright, rendu JS) ──► filtres ──► SQLite ──► a
   - Niveau > `MAX_LEAGUE_TIER` (2).
 - **Bonne conduite** : délai aléatoire de 3 à 8 s entre les pages téléchargées, user-agent réaliste, cache HTML local (`data/cache/oddsportal`, TTL 90 min), 2 nouvelles tentatives en cas d'erreur, images et polices non chargées.
 - **Tous les sélecteurs CSS sont dans `scraper/selectors.py`.** Si OddsPortal change son HTML, c'est le seul fichier à modifier.
+- **Coupes continentales de clubs** (section `continental` de `leagues.yaml`) : Ligue des champions, Ligue Europa, Ligue Conférence, Ligue des champions AFC Élite et AFC 2. Elles sont acceptées à **toutes les phases** (qualifications, barrages, phase de ligue ou de groupes, phase finale), malgré l'exclusion générale des coupes. Les seuils de cotes s'appliquent comme pour les championnats. Toutes les autres coupes restent exclues.
 - Données stockées : id, date/heure (America/Toronto), pays, ligue, niveau, domicile, extérieur, cotes 1/X/2, source des cotes, favori, outsider, horodatage d'extraction.
 
 ### Module 2 : analyse (`analysis/`)
@@ -72,6 +73,13 @@ Tous les matchs de championnat éligibles et cotés sont stockés, ce qui permet
 ### Extraction quotidienne vers l'artefact « Favori Confirmé »
 
 `python -m tools.daily_snapshot --out data/snapshot.json` lance une extraction complète (J à J+3), puis écrit un instantané JSON : matchs de championnat éligibles avec cotes, rejets, analyses API-Football si une clé est configurée. Une tâche planifiée Claude Code l'exécute chaque jour et envoie le fichier dans la base de l'artefact (document `oddsportal/latest`), où la page applique les seuils et les 3 critères.
+
+### Analyse des coupes continentales
+
+- **Classement** : tableau de la compétition (phase de ligue ou de groupes) quand il existe. Il compte peu de journées, d'où la mention « échantillon faible ». Aux tours de qualification, il n'y a pas de tableau : le critère est neutre.
+- **Forme** : 3 derniers matchs de **championnat national** de chaque club, lus dans les sections « Previous Matches » de la page du match. Les matchs de coupe et les autres matchs européens sont ignorés. Si moins de 3 matchs de championnat y figurent, le critère est neutre.
+- **H2H** : 5 dernières confrontations, toutes compétitions. Les clubs de pays différents se sont souvent rarement affrontés, donc le critère sera souvent « données insuffisantes ».
+- Le bilan les isole dans le regroupement « compétition » (championnat / coupe continentale).
 
 ### Bilan quotidien et profil de risque
 

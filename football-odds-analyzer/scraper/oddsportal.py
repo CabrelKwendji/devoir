@@ -298,3 +298,14 @@ class OddsPortalScraper:
                  sum(r.finished for r in merged.values()))
         return merged
 
+    async def previous_matches(self, match: RawMatch) -> dict | None:
+        """Sections « Previous Matches » de la page du match (forme des clubs en coupe continentale)."""
+        if not match.url:
+            return None
+        try:
+            html = await self.fetch(match.url + S.MATCH_1X2_ANCHOR, S.MATCH_READY, scroll=True)
+        except ScrapeError as exc:
+            log.warning("Page du match indisponible pour la forme (%s)", exc)
+            return None
+        return parsers.parse_previous_matches(html)
+

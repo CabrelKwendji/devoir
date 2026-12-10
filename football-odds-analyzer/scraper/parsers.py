@@ -250,6 +250,7 @@ class H2HResult:
     away: str
     home_goals: int
     away_goals: int
+    competition_path: str = ""  # « pays/ligue » OddsPortal (saison retirée), pour trier championnat / coupe
 
 
 def _h2h_date(day: str, month: str, season: str, today: date) -> str | None:
@@ -268,22 +269,16 @@ def _h2h_date(day: str, month: str, season: str, today: date) -> str | None:
         return None
 
 
-def parse_h2h(html: str, today: date | None = None) -> list[H2HResult]:
-    """Section « H2H Results » de la page du match (plus récent d'abord)."""
-    today = today or datetime.now(TZ).date()
-    soup = BeautifulSoup(html, "lxml")
-    title = soup.find(string=S.H2H_TITLE_RE)
-    if title is None:
-        return []
-    container = title.parent.parent if title.parent is not None else None
-    if container is None:
-        return []
+def _parse_result_rows(container: Tag, today: date) -> list[H2HResult]:
+    """Lignes « fil d'Ariane de compétition + matchs joués » d'une section de la page du match."""
     out: list[H2HResult] = []
-    competition = ""
+    competition, comp_path = "", ""
     for a in container.find_all("a", href=True):
         href = a["href"]
-        if S.LEAGUE_LINK_RE.match(href) and not S.LEAGUE_LINK_RE.match(href).group(1) in S.NON_COUNTRY_SEGMENTS:
+        lm = S.LEAGUE_LINK_RE.match(href)
+        if lm and lm.group(1) not in S.NON_COUNTRY_SEGMENTS:
             competition = _text(a)
+            comp_path = f"{lm.group(1)}/{S.SEASON_SUFFIX_RE.sub('', lm.group(2))}"
             continue
         if not S.MATCH_LINK_RE.match(href):
             continue
@@ -297,8 +292,34 @@ def parse_h2h(html: str, today: date | None = None) -> list[H2HResult]:
         out.append(H2HResult(
             date=_h2h_date(dm.group(1), dm.group(2), competition, today) if dm else None,
             competition=competition, home=names[0], away=names[1],
-            home_goals=goals[0], away_goals=goals[1],
+            home_goals=goals[0], away_goals=goals[1], competition_path=comp_path,
         ))
+    return out
+
+
+def parse_h2h(html: str, today: date | None = None) -> list[H2HResult]:
+    """Section « H2H Results » de la page du match (plus récent d'abord)."""
+    today = today or datetime.now(TZ).date()
+    soup = BeautifulSoup(html, "lxml")
+    title = soup.find(string=S.H2H_TITLE_RE)
+    if title is None or title.parent is None or title.parent.parent is None:
+        return []
+    return _parse_result_rows(title.parent.parent, today)
+
+
+def parse_previous_matches(html: str, today: date | None = None) -> dict[str, list[H2HResult]]:
+    """Sections « Previous Matches: <équipe> » de la page du match : {équipe: matchs, plus récent d'abord}.
+
+    Toutes compétitions confondues ; competition_path permet de ne garder que le championnat.
+    """
+    today = today or datetime.now(TZ).date()
+    soup = BeautifulSoup(html, "lxml")
+    out: dict[str, list[H2HResult]] = {}
+    for title in soup.find_all(string=S.PREVIOUS_TITLE_RE):
+        team = S.PREVIOUS_TITLE_RE.match(title).group(1).strip()
+        if title.parent is None or title.parent.parent is None or team in out:
+            continue
+        out[team] = _parse_result_rows(title.parent.parent, today)
     return out
 
 
