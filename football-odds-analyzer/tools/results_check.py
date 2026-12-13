@@ -22,6 +22,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 import config
+from analysis.risk import ULTRA_LABEL, is_ultra_safe
 from scraper.oddsportal import OddsPortalScraper
 
 log = logging.getLogger(__name__)
@@ -98,6 +99,8 @@ def summarize(rows: list[dict]) -> dict:
         groups["niveau"][f"N{r['tier']}"].append(r)
         if r.get("risk"):
             groups["profil de risque"][r["risk"]].append(r)
+            ultra = is_ultra_safe(r.get("fav_odds"), r["risk"], r.get("risk_signals"))
+            groups[ULTRA_LABEL][ULTRA_LABEL if ultra else "autres profils"].append(r)
         groups["compétition"]["coupe continentale" if r.get("kind") == "continental" else "championnat"].append(r)
         lo = min(int(r["fav_odds"] * 10) / 10, 1.6)
         groups["cote_favori"][f"{lo:.1f}–{lo + 0.1:.1f}" if lo < 1.6 else "1.6–1.69"].append(r)

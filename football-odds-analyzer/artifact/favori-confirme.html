@@ -111,6 +111,7 @@ td.c, th.c { text-align: center; }
 .risk.r-risque { background: var(--red-soft); color: var(--red); border-color: var(--red); }
 .risk.r-sur { background: var(--pitch-soft); color: var(--pitch); }
 .risk.r-mid { background: var(--amber-soft); color: var(--amber); }
+.risk.r-ultra { background: var(--pitch); color: var(--surface); border-color: var(--pitch); }
 .signals { margin: 0; padding: 0 0 0 16px; font-size: .78rem; color: var(--muted); }
 .card-risk { padding: 8px 16px; border-bottom: 1px solid var(--line); display: grid; gap: 4px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
@@ -376,7 +377,7 @@ const S = {
   rows: [], loaded: false, store: "memoire", snap: null,
   th: Object.assign({ fav: 1.70, out: 4.00, tier: 2 }, lsGet("fc.th", {})),
   f: { date: "", country: "", league: "", comp: "" },
-  onlyFull: false, sort: "score", editing: null, rejectCode: "", hideRisky: false, bilan: null, bilanGroup: "score", showPast: false,
+  onlyFull: false, sort: "score", editing: null, rejectCode: "", hideRisky: false, onlyUltra: false, bilan: null, bilanGroup: "score", showPast: false,
 };
 const EXAMPLES = [
   { id: "ex1", example: true, kickoff: "2026-11-08T10:00", country: "Angleterre", league: "Premier League", tier: 1, home: "Exemple United", away: "Démo Town", o1: 1.38, ox: 5.10, o2: 8.40, source: "exemple",
@@ -565,6 +566,7 @@ function renderMatchs(kept) {
   const list = base.filter(r => (!S.f.date || dayOf(r.kickoff) === S.f.date) && (!S.f.country || r.country === S.f.country) && (!S.f.league || r.league === S.f.league))
     .filter(r => !S.f.comp || (S.f.comp === "continental") === isContinental(r))
     .filter(r => !S.hideRisky || riskOf(r).profile !== "à risque")
+    .filter(r => !S.onlyUltra || riskOf(r).ultra)
     .sort((a, b) => String(a.kickoff).localeCompare(String(b.kickoff)));
   const body = list.map(r => {
     const side = favSide(r), a = analyse(r);
@@ -594,6 +596,7 @@ function renderMatchs(kept) {
       '<label for="thOut">Cote outsider &gt;<input id="thOut" type="number" step="0.01" min="1.01" value="' + S.th.out.toFixed(2) + '"></label>' +
       '<label for="thTier">Niveau max.<select id="thTier">' + [1, 2, 3].map(t => "<option" + (t === S.th.tier ? " selected" : "") + ">" + t + "</option>").join("") + "</select></label>" +
       '<label class="check" for="hideRisky"><input type="checkbox" id="hideRisky"' + (S.hideRisky ? " checked" : "") + "> Masquer les profils à risque</label>" +
+      '<label class="check" for="onlyUltra"><input type="checkbox" id="onlyUltra"' + (S.onlyUltra ? " checked" : "") + "> Seulement ultra sécurité</label>" +
       '<label class="check" for="showPast"><input type="checkbox" id="showPast"' + (S.showPast ? " checked" : "") + "> Afficher les jours passés</label>" +
       '<button type="button" data-act="resetFilters">Réinitialiser</button>' +
     "</form>" +
@@ -601,7 +604,7 @@ function renderMatchs(kept) {
     '<div class="table-wrap"><table><thead><tr><th>Heure</th><th>Pays</th><th>Ligue (niveau)</th><th>Domicile</th><th>Extérieur</th><th class="c">1</th><th class="c">X</th><th class="c">2</th><th class="c">Proba. favori</th><th class="c">Score</th><th class="c">Profil</th><th></th></tr></thead><tbody>' +
       (body || '<tr><td colspan="12" class="empty">Aucun match ne respecte ces filtres. Élargissez les seuils ou importez des matchs dans « Données ».</td></tr>') +
     "</tbody></table></div>" +
-    '<p class="small muted">' + list.length + " match(s). Cote du favori en vert, de l'outsider en rouge. Probabilité implicite démarginée : (1/cote du favori) ÷ (1/c1 + 1/cX + 1/c2). Profil « à risque » : cote du favori ≥ 1.60 et (favori ayant encaissé ≥ 5 buts sur 3 matchs ou outsider au moins aussi en forme) ; règle tirée du bilan du 6 au 8 novembre, à confirmer (onglet Bilan).</p>" +
+    '<p class="small muted">' + list.length + " match(s). Cote du favori en vert, de l'outsider en rouge. Probabilité implicite démarginée : (1/cote du favori) ÷ (1/c1 + 1/cX + 1/c2). Profil « à risque » : cote du favori ≥ 1.60 et (favori ayant encaissé ≥ 5 buts sur 3 matchs ou outsider au moins aussi en forme) ; règle tirée du bilan du 6 au 8 novembre, à confirmer (onglet Bilan). Profil « ultra sécurité » : favori « sûr », coté sous 1.40, sans aucun signal d\'alerte ; 88,7 % de victoires sur 53 matchs du 6 novembre au 12 décembre, pour 75,6 % prévus par les cotes.</p>" +
   "</div>";
 }
 
@@ -651,6 +654,7 @@ function renderAnalyse(kept) {
   let list = kept.map(x => ({ r: x.r, a: analyse(x.r) })).filter(x => x.a.score != null);
   if (S.onlyFull) list = list.filter(x => x.a.score === 3);
   if (S.hideRisky) list = list.filter(x => riskOf(x.r).profile !== "à risque");
+  if (S.onlyUltra) list = list.filter(x => riskOf(x.r).ultra);
   list.sort(S.sort === "date" ? (p, q) => String(p.r.kickoff).localeCompare(String(q.r.kickoff)) : (p, q) => q.a.score - p.a.score || String(p.r.kickoff).localeCompare(String(q.r.kickoff)));
   const waiting = kept.filter(x => !hasSports(x.r.sports)).length;
   const cards = list.map(({ r, a }) => {
@@ -675,6 +679,7 @@ function renderAnalyse(kept) {
     '<div class="panel row spread"><div class="row">' +
       '<label class="check" for="onlyFull"><input type="checkbox" id="onlyFull"' + (S.onlyFull ? " checked" : "") + "> Seulement 3/3</label>" +
       '<label class="check" for="hideRisky"><input type="checkbox" id="hideRisky"' + (S.hideRisky ? " checked" : "") + "> Masquer les profils à risque</label>" +
+      '<label class="check" for="onlyUltra"><input type="checkbox" id="onlyUltra"' + (S.onlyUltra ? " checked" : "") + "> Seulement ultra sécurité</label>" +
       '<label for="sortSel" class="check">Tri <select id="sortSel"><option value="score"' + (S.sort === "score" ? " selected" : "") + '>par score</option><option value="date"' + (S.sort === "date" ? " selected" : "") + ">par date</option></select></label>" +
     '</div><button class="primary" data-act="csv">Exporter en CSV</button></div>' +
     '<div class="legend"><span>✅ favorable</span><span>❌ défavorable</span><span>⚪ neutre / insuffisant</span><span>3/3 Favori confirmé · 2/3 Plutôt confirmé · 0–1/3 Favori fragile</span></div>' +
@@ -716,18 +721,28 @@ function riskOf(r) {
   if (f.rank != null && o.rank != null && o.rank - f.rank <= 5) sig.push("écart de rang de " + (o.rank - f.rank) + " place(s)");
   let profile = "N/D";
   if (fp != null && op != null && Number.isFinite(fo)) profile = fo >= 1.60 && (weak || hot) ? "à risque" : fo < 1.60 && !weak && !hot ? "sûr" : "intermédiaire";
-  return { profile, signals: sig };
+  return { profile, signals: sig, ultra: isUltra(fo, profile, sig) };
 }
+/* « Ultra sécurité » : favori « sûr », coté sous 1.40, sans aucun signal (analysis/risk.py:is_ultra_safe). */
+const ULTRA = "ultra sécurité";
+function isUltra(fo, profile, sig) { return Number.isFinite(fo) && fo < 1.40 && profile === "sûr" && !(sig && sig.length); }
+const profileLabel = rk => rk.ultra ? ULTRA : rk.profile;
 function riskBadge(rk) {
-  const cls = rk.profile === "à risque" ? "r-risque" : rk.profile === "sûr" ? "r-sur" : rk.profile === "intermédiaire" ? "r-mid" : "";
-  return '<span class="risk ' + cls + '" title="' + esc(rk.signals.join(" · ") || "aucun signal") + '">' + esc(rk.profile) + "</span>";
+  const cls = rk.ultra ? "r-ultra" : rk.profile === "à risque" ? "r-risque" : rk.profile === "sûr" ? "r-sur" : rk.profile === "intermédiaire" ? "r-mid" : "";
+  return '<span class="risk ' + cls + '" title="' + esc(rk.signals.join(" · ") || "aucun signal") + '">' + esc(profileLabel(rk)) + "</span>";
 }
 
 /* ---------- Bilan des résultats ---------- */
-const GROUP_LABELS = { "score": "Score de confirmation", "profil de risque": "Profil de risque", "compétition": "Championnat ou coupe continentale", "verdict": "Verdict", "cote_favori": "Cote du favori", "lieu_favori": "Favori à domicile / à l'extérieur", "niveau": "Division", "critère Classement": "Critère Classement", "critère Forme": "Critère Forme", "critère H2H": "Critère H2H" };
+const GROUP_LABELS = { "score": "Score de confirmation", "profil de risque": "Profil de risque", "ultra sécurité": "Ultra sécurité", "compétition": "Championnat ou coupe continentale", "verdict": "Verdict", "cote_favori": "Cote du favori", "lieu_favori": "Favori à domicile / à l'extérieur", "niveau": "Division", "critère Classement": "Critère Classement", "critère Forme": "Critère Forme", "critère H2H": "Critère H2H" };
 const ST_LABEL = { favorable: "✅ favorable", defavorable: "❌ défavorable", neutre: "⚪ neutre" };
 function bar(b) { const n = b.n || 1; return '<div class="bar" aria-hidden="true"><i class="bw" style="width:' + (100 * b.victoires / n) + '%"></i><i class="bd" style="width:' + (100 * b.nuls / n) + '%"></i><i class="bl" style="width:' + (100 * b.defaites / n) + '%"></i></div>'; }
 const p1 = v => v == null ? NA : String(v).replace(".", ",") + " %";
+function ultraTile(ms) {
+  const u = ms.filter(m => isUltra(m.fav_odds, m.risk, m.risk_signals));
+  if (!u.length) return "";
+  const w = u.filter(m => m.fav_result === "V").length, imp = u.reduce((s, m) => s + (m.implied || 0), 0) / u.length;
+  return '<div class="tile"><span class="k">Ultra sécurité : favori gagne</span><span class="v">' + p1(Math.round(1000 * w / u.length) / 10) + '</span><span class="small muted">' + w + " sur " + u.length + " · cotes : " + p1(Math.round(1000 * imp) / 10) + "</span></div>";
+}
 function renderBilan() {
   const B = S.bilan;
   if (!B || !B.summary || !B.summary.global) return '<div class="panel empty">Aucun bilan reçu pour l\'instant. Chaque matin, la tâche quotidienne lit les résultats de la veille sur OddsPortal et met ce bilan à jour.</div>';
@@ -737,7 +752,7 @@ function renderBilan() {
     "<tr><td>" + esc(ST_LABEL[k] || k) + '</td><td class="c num">' + b.n + '</td><td class="c num">' + b.victoires + " / " + b.nuls + " / " + b.defaites + "</td><td>" + bar(b) + '</td><td class="c num">' + p1(b.pct_victoire) + '</td><td class="c num">' + p1(b.pct_invaincu) + '</td><td class="c num">' + p1(b.proba_implicite_moy) + "</td></tr>").join("");
   const losses = (B.matches || []).filter(m => m.fav_result === "D").slice(0, 30);
   const recent = (B.matches || []).slice(0, 40);
-  const line = m => "<tr><td class=\"when\">" + fmtWhen(m.kickoff) + "</td><td>" + esc(m.league) + "</td><td>" + esc(m.home) + ' <span class="res ' + m.fav_result + '">' + esc(m.final) + "</span> " + esc(m.away) + '</td><td>' + esc(m.favorite) + ' <span class="num muted">' + fmt2(m.fav_odds) + '</span></td><td class="c">' + (m.score == null ? NA : m.score + "/3") + '</td><td class="c">' + riskBadge({ profile: m.risk || "N/D", signals: m.risk_signals || [] }) + '</td><td class="c"><span class="res ' + m.fav_result + '">' + ({ V: "Gagné", N: "Nul", D: "Perdu" })[m.fav_result] + "</span></td></tr>";
+  const line = m => "<tr><td class=\"when\">" + fmtWhen(m.kickoff) + "</td><td>" + esc(m.league) + "</td><td>" + esc(m.home) + ' <span class="res ' + m.fav_result + '">' + esc(m.final) + "</span> " + esc(m.away) + '</td><td>' + esc(m.favorite) + ' <span class="num muted">' + fmt2(m.fav_odds) + '</span></td><td class="c">' + (m.score == null ? NA : m.score + "/3") + '</td><td class="c">' + riskBadge({ profile: m.risk || "N/D", signals: m.risk_signals || [], ultra: isUltra(m.fav_odds, m.risk, m.risk_signals) }) + '</td><td class="c"><span class="res ' + m.fav_result + '">' + ({ V: "Gagné", N: "Nul", D: "Perdu" })[m.fav_result] + "</span></td></tr>";
   const head = '<thead><tr><th>Date</th><th>Ligue</th><th>Résultat</th><th>Favori (cote)</th><th class="c">Score</th><th class="c">Profil</th><th class="c">Favori</th></tr></thead>';
   return '<div class="wrap">' +
     '<p class="small muted">Matchs du ' + esc(B.first_day || NA) + " au " + esc(B.last_day || NA) + " · favori < " + fmt2(B.thresholds && B.thresholds.favorite_max) + " contre outsider > " + fmt2(B.thresholds && B.thresholds.outsider_min) + " · prédictions faites avant les matchs, résultats lus sur OddsPortal · mis à jour " + esc(fmtStamp(B.updated_at)) + ".</p>" +
@@ -745,6 +760,7 @@ function renderBilan() {
       '<div class="tile"><span class="k">Matchs évalués</span><span class="v">' + g.n + "</span></div>" +
       '<div class="tile"><span class="k">Favori gagne</span><span class="v">' + p1(g.pct_victoire) + '</span><span class="small muted">' + g.victoires + " victoires</span></div>" +
       '<div class="tile"><span class="k">Favori ne perd pas</span><span class="v">' + p1(g.pct_invaincu) + '</span><span class="small muted">' + g.nuls + " nuls · " + g.defaites + " défaites</span></div>" +
+      ultraTile(B.matches || []) +
       '<div class="tile"><span class="k">Proba. implicite moyenne</span><span class="v">' + p1(g.proba_implicite_moy) + '</span><span class="small muted">ce que prévoyaient les cotes</span></div>' +
     "</div>" +
     '<section class="panel editor"><div class="row spread"><h2>Taux par catégorie</h2><label for="bilanGroup" class="check">Regrouper par <select id="bilanGroup">' + groups.map(k => '<option value="' + esc(k) + '"' + (k === cur ? " selected" : "") + ">" + esc(GROUP_LABELS[k] || k) + "</option>").join("") + "</select></label></div>" +
@@ -806,7 +822,7 @@ function buildCSV() {
   const lines = [head.join(";")];
   for (const { r, a } of kept) {
     const by = Object.fromEntries(a.crit.map(c => [c.name, c.status]));
-    lines.push([r.kickoff, r.country, r.league, nd(leagueTier(r)), r.home, r.away, fmt2(r.o1), fmt2(r.ox), fmt2(r.o2), r.source || NA, favName(r), outName(r), pct(a.implied), by["Classement"], by["Forme"], by["H2H"], a.score + "/3", a.verdict, riskOf(r).profile, riskOf(r).signals.join(" | ")].map(q).join(";"));
+    lines.push([r.kickoff, r.country, r.league, nd(leagueTier(r)), r.home, r.away, fmt2(r.o1), fmt2(r.ox), fmt2(r.o2), r.source || NA, favName(r), outName(r), pct(a.implied), by["Classement"], by["Forme"], by["H2H"], a.score + "/3", a.verdict, profileLabel(riskOf(r)), riskOf(r).signals.join(" | ")].map(q).join(";"));
   }
   return "﻿" + lines.join("\r\n");
 }
@@ -887,6 +903,7 @@ document.addEventListener("change", ev => {
   }
   else if (t.id === "onlyFull") S.onlyFull = t.checked;
   else if (t.id === "hideRisky") S.hideRisky = t.checked;
+  else if (t.id === "onlyUltra") S.onlyUltra = t.checked;
   else if (t.id === "showPast") S.showPast = t.checked;
   else if (t.id === "bilanGroup") S.bilanGroup = t.value;
   else if (t.id === "sortSel") S.sort = t.value;

@@ -1,4 +1,4 @@
-from analysis.risk import PROFILE_MID, PROFILE_NA, PROFILE_RISKY, PROFILE_SAFE, risk_profile
+from analysis.risk import PROFILE_MID, PROFILE_NA, PROFILE_RISKY, PROFILE_SAFE, ULTRA_LABEL, is_ultra_safe, risk_profile
 
 
 def sports(fav_form, out_form, fav_rank=2, out_rank=15, h2h=None):
@@ -36,3 +36,27 @@ def test_intermediate_and_other_signals():
 
 def test_missing_form_is_na():
     assert risk_profile(1.50, None)["profile"] == PROFILE_NA
+
+
+def test_ultra_safe_requires_low_odds_safe_profile_and_no_signal():
+    assert risk_profile(1.35, sports([W, W, D], [L, D, L]))["ultra"] is True
+    # même profil « sûr » mais cote >= 1.40
+    r = risk_profile(1.45, sports([W, W, D], [L, D, L]))
+    assert r["profile"] == PROFILE_SAFE and r["ultra"] is False
+    # « sûr » sous 1.40 mais un signal secondaire (H2H) suffit à l'exclure
+    r = risk_profile(1.20, sports([W, W, D], [L, D, L], h2h=[{"fg": 0, "og": 1}, {"fg": 1, "og": 2}]))
+    assert r["profile"] == PROFILE_SAFE and r["signals"] and r["ultra"] is False
+    assert risk_profile(1.20, None)["ultra"] is False
+
+
+def test_ultra_group_in_summary():
+    from tools.results_check import summarize
+    base = {"score": 3, "verdict": "Favori confirmé", "fav_home": True, "tier": 1, "implied": 0.7,
+            "statuses": {}, "kind": "championnat"}
+    rows = [dict(base, fav_odds=1.25, risk=PROFILE_SAFE, risk_signals=[], fav_result="V"),
+            dict(base, fav_odds=1.25, risk=PROFILE_SAFE, risk_signals=["écart de rang de 2 place(s)"], fav_result="N"),
+            dict(base, fav_odds=1.50, risk=PROFILE_SAFE, risk_signals=[], fav_result="D")]
+    assert is_ultra_safe(1.25, PROFILE_SAFE, []) and not is_ultra_safe(1.40, PROFILE_SAFE, [])
+    g = summarize(rows)[ULTRA_LABEL]
+    assert g[ULTRA_LABEL]["n"] == 1 and g[ULTRA_LABEL]["victoires"] == 1
+    assert g["autres profils"]["n"] == 2
