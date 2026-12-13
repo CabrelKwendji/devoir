@@ -60,3 +60,38 @@ def test_ultra_group_in_summary():
     g = summarize(rows)[ULTRA_LABEL]
     assert g[ULTRA_LABEL]["n"] == 1 and g[ULTRA_LABEL]["victoires"] == 1
     assert g["autres profils"]["n"] == 2
+
+
+def test_h2h_unfavourable_signal_without_two_outsider_wins():
+    # 0 V, 3 N, 1 D : le critère H2H est défavorable mais l'outsider n'a gagné qu'une fois
+    h2h = [{"fg": 1, "og": 1}, {"fg": 0, "og": 0}, {"fg": 1, "og": 2}, {"fg": 2, "og": 2}]
+    r = risk_profile(1.30, sports([W, W, D], [L, D, L], h2h=h2h))
+    assert r["profile"] == PROFILE_SAFE
+    assert any("H2H défavorable au favori (0 V, 3 N, 1 D sur 4)" in s for s in r["signals"])
+    assert r["ultra"] is False
+    # une seule confrontation : pas assez pour juger
+    assert risk_profile(1.30, sports([W, W, D], [L, D, L], h2h=[{"fg": 0, "og": 1}]))["ultra"] is True
+
+
+def test_ultra_excludes_unfavourable_h2h_status_for_old_rows():
+    assert is_ultra_safe(1.30, PROFILE_SAFE, []) is True
+    assert is_ultra_safe(1.30, PROFILE_SAFE, [], "defavorable") is False
+    assert is_ultra_safe(1.30, PROFILE_SAFE, [], "neutre") is True
+
+
+def test_pre_match_goals_and_attack_group():
+    from analysis.risk import pre_match_goals
+    from tools.results_check import summarize
+    pre = pre_match_goals(sports([W, D, {"gf": 0, "ga": 0}], [L, L, L]))
+    assert pre == {"fav_gf3": 3, "fav_ga3": 1, "fav_pts3": 5, "fav_n": 3,
+                   "out_gf3": 0, "out_ga3": 9, "out_pts3": 0, "out_n": 3}
+    assert pre_match_goals(None) is None
+    base = {"score": 3, "verdict": "Favori confirmé", "fav_home": True, "tier": 1, "implied": 0.7,
+            "statuses": {"H2H": "favorable"}, "kind": "championnat", "fav_odds": 1.25,
+            "risk": PROFILE_SAFE, "risk_signals": []}
+    rows = [dict(base, pre=pre, fav_result="N"), dict(base, pre=dict(pre, fav_gf3=8), fav_result="V"),
+            dict(base, pre=None, fav_result="V")]
+    s = summarize(rows)
+    assert s["attaque du favori (3 derniers)"]["0–3 buts"]["n"] == 1
+    assert s["attaque du favori (3 derniers)"]["7 buts et plus"]["victoires"] == 1
+    assert s["ultra sécurité · attaque du favori"]["4 buts et plus"]["n"] == 1

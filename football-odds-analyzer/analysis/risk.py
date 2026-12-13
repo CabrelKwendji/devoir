@@ -15,11 +15,15 @@ Profil :
   « sûr »      : cote < 1.60 ET aucun de ces deux signaux de forme
   « intermédiaire » : le reste ; « N/D » si la forme n'est pas connue.
 
+Un septième signal, « H2H défavorable au favori », couvre les cas où le critère H2H est
+défavorable (au moins 2 confrontations, victoires du favori <= victoires de l'outsider) sans que
+l'outsider ait gagné 2 des 5 dernières (par exemple 0 V, 3 N, 1 D).
+
 Profil « ultra sécurité » (nommé le 13 décembre 2026) : un favori « sûr », coté sous 1.40, sans
-AUCUN des six signaux ci-dessus. Sur le bilan du 6 novembre au 12 décembre (53 matchs), ce profil
-a gagné 88.7 % de ses matchs pour une probabilité implicite moyenne de 75.6 %. C'est le seul
-profil dont le taux de victoire dépasse nettement celui prévu par les cotes. Échantillon encore
-petit (marge d'erreur d'environ 9 points) : à surveiller dans le bilan quotidien.
+AUCUN signal et sans H2H défavorable. Sur le bilan du 6 novembre au 12 décembre (50 matchs), ce
+profil a fait 45 victoires, 4 nuls et 1 défaite. C'est le seul profil dont le taux de victoire
+dépasse nettement celui prévu par les cotes. Échantillon encore petit (marge d'erreur d'environ
+9 points) : à surveiller dans le bilan quotidien.
 """
 from __future__ import annotations
 
@@ -37,9 +41,33 @@ PROFILE_NA = "N/D"
 ULTRA_LABEL = "ultra sécurité"
 
 
-def is_ultra_safe(fav_odds: float | None, profile: str | None, signals: list[str] | None) -> bool:
-    """Favori « sûr », coté sous ULTRA_ODDS, sans aucun signal d'alerte."""
-    return fav_odds is not None and fav_odds < ULTRA_ODDS and profile == PROFILE_SAFE and not signals
+H2H_MIN = 2
+
+
+def is_ultra_safe(fav_odds: float | None, profile: str | None, signals: list[str] | None,
+                  h2h_status: str | None = None) -> bool:
+    """Favori « sûr », coté sous ULTRA_ODDS, sans aucun signal d'alerte ni critère H2H défavorable.
+
+    `h2h_status` sert aux lignes de bilan antérieures au signal « H2H défavorable » (statut du critère).
+    """
+    return (fav_odds is not None and fav_odds < ULTRA_ODDS and profile == PROFILE_SAFE
+            and not signals and h2h_status != "defavorable")
+
+
+def pre_match_goals(sports: dict | None) -> dict | None:
+    """Buts marqués / encaissés et points sur les 3 derniers matchs, connus avant le match."""
+    sp = sports or {}
+    out = {}
+    for side in ("fav", "out"):
+        form = (sp.get(side) or {}).get("form")
+        if not form:
+            continue
+        last = form[:3]
+        out[f"{side}_gf3"] = sum(x["gf"] for x in last)
+        out[f"{side}_ga3"] = sum(x["ga"] for x in last)
+        out[f"{side}_pts3"] = _form_points(last)
+        out[f"{side}_n"] = len(last)
+    return out or None
 
 
 def _form_points(form: list[dict] | None) -> int | None:
@@ -71,9 +99,14 @@ def risk_profile(fav_odds: float | None, sports: dict | None) -> dict:
         signals.append(f"outsider aussi en forme ({op} pts contre {fp})")
     h2h = sp.get("h2h")
     if h2h:
-        out_wins = sum(1 for x in h2h[:5] if x["og"] > x["fg"])
+        last = h2h[:5]
+        out_wins = sum(1 for x in last if x["og"] > x["fg"])
+        fav_wins = sum(1 for x in last if x["fg"] > x["og"])
         if out_wins >= RISK_H2H_OUT_WINS:
-            signals.append(f"outsider vainqueur de {out_wins} des {min(len(h2h), 5)} derniers H2H")
+            signals.append(f"outsider vainqueur de {out_wins} des {len(last)} derniers H2H")
+        elif len(last) >= H2H_MIN and fav_wins <= out_wins:
+            signals.append(f"H2H défavorable au favori ({fav_wins} V, {len(last) - fav_wins - out_wins} N, "
+                           f"{out_wins} D sur {len(last)})")
     fr, orr = f.get("rank"), o.get("rank")
     if fr is not None and fr > RISK_TOP:
         signals.append(f"favori {fr}e seulement")

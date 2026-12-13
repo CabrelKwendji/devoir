@@ -22,7 +22,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 import config
-from analysis.risk import ULTRA_LABEL, is_ultra_safe
+from analysis.risk import ULTRA_LABEL, is_ultra_safe, pre_match_goals
 from scraper.oddsportal import OddsPortalScraper
 
 log = logging.getLogger(__name__)
@@ -77,6 +77,10 @@ def outcome_for_favorite(m: dict, hg: int, ag: int) -> str:
     return "V" if fg > og else "N" if fg == og else "D"
 
 
+def ultra_row(r: dict) -> bool:
+    return is_ultra_safe(r.get("fav_odds"), r.get("risk"), r.get("risk_signals"), (r.get("statuses") or {}).get("H2H"))
+
+
 def summarize(rows: list[dict]) -> dict:
     def block(items: list[dict]) -> dict:
         n = len(items)
@@ -99,9 +103,14 @@ def summarize(rows: list[dict]) -> dict:
         groups["niveau"][f"N{r['tier']}"].append(r)
         if r.get("risk"):
             groups["profil de risque"][r["risk"]].append(r)
-            ultra = is_ultra_safe(r.get("fav_odds"), r["risk"], r.get("risk_signals"))
-            groups[ULTRA_LABEL][ULTRA_LABEL if ultra else "autres profils"].append(r)
+            groups[ULTRA_LABEL][ULTRA_LABEL if ultra_row(r) else "autres profils"].append(r)
         groups["compétition"]["coupe continentale" if r.get("kind") == "continental" else "championnat"].append(r)
+        pre = r.get("pre") or {}
+        if pre.get("fav_n") == 3:
+            gf = pre["fav_gf3"]
+            groups["attaque du favori (3 derniers)"]["0–3 buts" if gf <= 3 else "4–6 buts" if gf <= 6 else "7 buts et plus"].append(r)
+            if ultra_row(r):
+                groups["ultra sécurité · attaque du favori"]["0–3 buts" if gf <= 3 else "4 buts et plus"].append(r)
         lo = min(int(r["fav_odds"] * 10) / 10, 1.6)
         groups["cote_favori"][f"{lo:.1f}–{lo + 0.1:.1f}" if lo < 1.6 else "1.6–1.69"].append(r)
         for name, st in r["statuses"].items():
@@ -159,6 +168,7 @@ def evaluate(preds: dict[str, dict], results: dict) -> tuple[list[dict], list[di
                 "score": a["score"], "verdict": verdict(a["score"]) if a["score"] is not None else "N/D",
                 "statuses": a["statuses"], "prediction_at": m["_stamp"],
                 "risk": rk["profile"], "risk_signals": rk["signals"],
+                "pre": pre_match_goals(m.get("sports")),
                 "kind": m.get("kind") or "championnat"}
         if r is None or not r.finished:
             pending.append({**base, "status": r.status if r else "introuvable"})

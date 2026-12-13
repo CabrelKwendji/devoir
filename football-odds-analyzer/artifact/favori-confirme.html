@@ -604,7 +604,7 @@ function renderMatchs(kept) {
     '<div class="table-wrap"><table><thead><tr><th>Heure</th><th>Pays</th><th>Ligue (niveau)</th><th>Domicile</th><th>Extérieur</th><th class="c">1</th><th class="c">X</th><th class="c">2</th><th class="c">Proba. favori</th><th class="c">Score</th><th class="c">Profil</th><th></th></tr></thead><tbody>' +
       (body || '<tr><td colspan="12" class="empty">Aucun match ne respecte ces filtres. Élargissez les seuils ou importez des matchs dans « Données ».</td></tr>') +
     "</tbody></table></div>" +
-    '<p class="small muted">' + list.length + " match(s). Cote du favori en vert, de l'outsider en rouge. Probabilité implicite démarginée : (1/cote du favori) ÷ (1/c1 + 1/cX + 1/c2). Profil « à risque » : cote du favori ≥ 1.60 et (favori ayant encaissé ≥ 5 buts sur 3 matchs ou outsider au moins aussi en forme) ; règle tirée du bilan du 6 au 8 novembre, à confirmer (onglet Bilan). Profil « ultra sécurité » : favori « sûr », coté sous 1.40, sans aucun signal d\'alerte ; 88,7 % de victoires sur 53 matchs du 6 novembre au 12 décembre, pour 75,6 % prévus par les cotes.</p>" +
+    '<p class="small muted">' + list.length + " match(s). Cote du favori en vert, de l'outsider en rouge. Probabilité implicite démarginée : (1/cote du favori) ÷ (1/c1 + 1/cX + 1/c2). Profil « à risque » : cote du favori ≥ 1.60 et (favori ayant encaissé ≥ 5 buts sur 3 matchs ou outsider au moins aussi en forme) ; règle tirée du bilan du 6 au 8 novembre, à confirmer (onglet Bilan). Profil « ultra sécurité » : favori « sûr », coté sous 1.40, sans aucun signal d\'alerte (H2H défavorable compris) ; du 6 novembre au 12 décembre, 45 victoires, 4 nuls et 1 défaite sur 50 matchs.</p>" +
   "</div>";
 }
 
@@ -716,16 +716,21 @@ function riskOf(r) {
   const weak = conc != null && conc >= 5; if (weak) sig.push("favori : " + conc + " buts encaissés sur 3 matchs");
   const fp = formPts(f.form), op = formPts(o.form);
   const hot = fp != null && op != null && op >= fp; if (hot) sig.push("outsider aussi en forme (" + op + " pts contre " + fp + ")");
-  if (Array.isArray(sp.h2h) && sp.h2h.length) { const ow = sp.h2h.slice(0, 5).filter(x => x.og > x.fg).length; if (ow >= 2) sig.push("outsider vainqueur de " + ow + " des " + Math.min(sp.h2h.length, 5) + " derniers H2H"); }
+  if (Array.isArray(sp.h2h) && sp.h2h.length) {
+    const last = sp.h2h.slice(0, 5), ow = last.filter(x => x.og > x.fg).length, fw = last.filter(x => x.fg > x.og).length;
+    if (ow >= 2) sig.push("outsider vainqueur de " + ow + " des " + last.length + " derniers H2H");
+    else if (last.length >= 2 && fw <= ow) sig.push("H2H défavorable au favori (" + fw + " V, " + (last.length - fw - ow) + " N, " + ow + " D sur " + last.length + ")");
+  }
   if (f.rank != null && f.rank > 5) sig.push("favori " + f.rank + "e seulement");
   if (f.rank != null && o.rank != null && o.rank - f.rank <= 5) sig.push("écart de rang de " + (o.rank - f.rank) + " place(s)");
   let profile = "N/D";
   if (fp != null && op != null && Number.isFinite(fo)) profile = fo >= 1.60 && (weak || hot) ? "à risque" : fo < 1.60 && !weak && !hot ? "sûr" : "intermédiaire";
   return { profile, signals: sig, ultra: isUltra(fo, profile, sig) };
 }
-/* « Ultra sécurité » : favori « sûr », coté sous 1.40, sans aucun signal (analysis/risk.py:is_ultra_safe). */
+/* « Ultra sécurité » : favori « sûr », coté sous 1.40, sans aucun signal ni H2H défavorable (analysis/risk.py:is_ultra_safe). */
 const ULTRA = "ultra sécurité";
-function isUltra(fo, profile, sig) { return Number.isFinite(fo) && fo < 1.40 && profile === "sûr" && !(sig && sig.length); }
+function isUltra(fo, profile, sig, h2hStatus) { return Number.isFinite(fo) && fo < 1.40 && profile === "sûr" && !(sig && sig.length) && h2hStatus !== "defavorable"; }
+const ultraRow = m => isUltra(m.fav_odds, m.risk, m.risk_signals, m.statuses && m.statuses.H2H);
 const profileLabel = rk => rk.ultra ? ULTRA : rk.profile;
 function riskBadge(rk) {
   const cls = rk.ultra ? "r-ultra" : rk.profile === "à risque" ? "r-risque" : rk.profile === "sûr" ? "r-sur" : rk.profile === "intermédiaire" ? "r-mid" : "";
@@ -733,12 +738,12 @@ function riskBadge(rk) {
 }
 
 /* ---------- Bilan des résultats ---------- */
-const GROUP_LABELS = { "score": "Score de confirmation", "profil de risque": "Profil de risque", "ultra sécurité": "Ultra sécurité", "compétition": "Championnat ou coupe continentale", "verdict": "Verdict", "cote_favori": "Cote du favori", "lieu_favori": "Favori à domicile / à l'extérieur", "niveau": "Division", "critère Classement": "Critère Classement", "critère Forme": "Critère Forme", "critère H2H": "Critère H2H" };
+const GROUP_LABELS = { "score": "Score de confirmation", "profil de risque": "Profil de risque", "ultra sécurité": "Ultra sécurité", "ultra sécurité · attaque du favori": "Ultra sécurité : buts du favori sur ses 3 derniers matchs", "attaque du favori (3 derniers)": "Buts du favori sur ses 3 derniers matchs", "compétition": "Championnat ou coupe continentale", "verdict": "Verdict", "cote_favori": "Cote du favori", "lieu_favori": "Favori à domicile / à l'extérieur", "niveau": "Division", "critère Classement": "Critère Classement", "critère Forme": "Critère Forme", "critère H2H": "Critère H2H" };
 const ST_LABEL = { favorable: "✅ favorable", defavorable: "❌ défavorable", neutre: "⚪ neutre" };
 function bar(b) { const n = b.n || 1; return '<div class="bar" aria-hidden="true"><i class="bw" style="width:' + (100 * b.victoires / n) + '%"></i><i class="bd" style="width:' + (100 * b.nuls / n) + '%"></i><i class="bl" style="width:' + (100 * b.defaites / n) + '%"></i></div>'; }
 const p1 = v => v == null ? NA : String(v).replace(".", ",") + " %";
 function ultraTile(ms) {
-  const u = ms.filter(m => isUltra(m.fav_odds, m.risk, m.risk_signals));
+  const u = ms.filter(ultraRow);
   if (!u.length) return "";
   const w = u.filter(m => m.fav_result === "V").length, imp = u.reduce((s, m) => s + (m.implied || 0), 0) / u.length;
   return '<div class="tile"><span class="k">Ultra sécurité : favori gagne</span><span class="v">' + p1(Math.round(1000 * w / u.length) / 10) + '</span><span class="small muted">' + w + " sur " + u.length + " · cotes : " + p1(Math.round(1000 * imp) / 10) + "</span></div>";
@@ -752,7 +757,7 @@ function renderBilan() {
     "<tr><td>" + esc(ST_LABEL[k] || k) + '</td><td class="c num">' + b.n + '</td><td class="c num">' + b.victoires + " / " + b.nuls + " / " + b.defaites + "</td><td>" + bar(b) + '</td><td class="c num">' + p1(b.pct_victoire) + '</td><td class="c num">' + p1(b.pct_invaincu) + '</td><td class="c num">' + p1(b.proba_implicite_moy) + "</td></tr>").join("");
   const losses = (B.matches || []).filter(m => m.fav_result === "D").slice(0, 30);
   const recent = (B.matches || []).slice(0, 40);
-  const line = m => "<tr><td class=\"when\">" + fmtWhen(m.kickoff) + "</td><td>" + esc(m.league) + "</td><td>" + esc(m.home) + ' <span class="res ' + m.fav_result + '">' + esc(m.final) + "</span> " + esc(m.away) + '</td><td>' + esc(m.favorite) + ' <span class="num muted">' + fmt2(m.fav_odds) + '</span></td><td class="c">' + (m.score == null ? NA : m.score + "/3") + '</td><td class="c">' + riskBadge({ profile: m.risk || "N/D", signals: m.risk_signals || [], ultra: isUltra(m.fav_odds, m.risk, m.risk_signals) }) + '</td><td class="c"><span class="res ' + m.fav_result + '">' + ({ V: "Gagné", N: "Nul", D: "Perdu" })[m.fav_result] + "</span></td></tr>";
+  const line = m => "<tr><td class=\"when\">" + fmtWhen(m.kickoff) + "</td><td>" + esc(m.league) + "</td><td>" + esc(m.home) + ' <span class="res ' + m.fav_result + '">' + esc(m.final) + "</span> " + esc(m.away) + '</td><td>' + esc(m.favorite) + ' <span class="num muted">' + fmt2(m.fav_odds) + '</span></td><td class="c">' + (m.score == null ? NA : m.score + "/3") + '</td><td class="c">' + riskBadge({ profile: m.risk || "N/D", signals: m.risk_signals || [], ultra: ultraRow(m) }) + '</td><td class="c"><span class="res ' + m.fav_result + '">' + ({ V: "Gagné", N: "Nul", D: "Perdu" })[m.fav_result] + "</span></td></tr>";
   const head = '<thead><tr><th>Date</th><th>Ligue</th><th>Résultat</th><th>Favori (cote)</th><th class="c">Score</th><th class="c">Profil</th><th class="c">Favori</th></tr></thead>';
   return '<div class="wrap">' +
     '<p class="small muted">Matchs du ' + esc(B.first_day || NA) + " au " + esc(B.last_day || NA) + " · favori < " + fmt2(B.thresholds && B.thresholds.favorite_max) + " contre outsider > " + fmt2(B.thresholds && B.thresholds.outsider_min) + " · prédictions faites avant les matchs, résultats lus sur OddsPortal · mis à jour " + esc(fmtStamp(B.updated_at)) + ".</p>" +

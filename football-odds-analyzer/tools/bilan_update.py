@@ -26,7 +26,7 @@ from tools.results_check import evaluate, fetch_results, load_predictions, summa
 log = logging.getLogger(__name__)
 MAX_ROWS = 2500  # limite de taille du document (environ 1 Mio)
 KEEP = ("id", "kickoff", "country", "league", "tier", "home", "away", "favorite", "fav_home", "fav_odds",
-        "odds", "implied", "score", "verdict", "statuses", "risk", "risk_signals", "kind", "final", "fav_result")
+        "odds", "implied", "score", "verdict", "statuses", "risk", "risk_signals", "kind", "final", "fav_result", "pre")
 
 
 def _compact(r: dict) -> dict:
