@@ -298,6 +298,73 @@ class OddsPortalScraper:
                  sum(r.finished for r in merged.values()))
         return merged
 
+    async def _scroll_to_bottom(self, page: Page) -> None:
+        previous = -1
+        for _ in range(40):
+            height = await page.evaluate("document.body.scrollHeight")
+            if height == previous:
+                break
+            previous = height
+            await page.mouse.wheel(0, 4000)
+            await page.wait_for_timeout(random.randint(600, 1200))
+
+    async def league_results(self, league_path: str, since: date, max_pages: int = 3) -> list:
+        """Matchs terminés de la saison en cours (page « results »), jusqu'à couvrir la date `since`.
+
+        La pagination se fait par boutons (« Next ») : l'adresse « #/page/N/ » ne sert que de clé de cache.
+        """
+        base = config.ODDSPORTAL_BASE_URL + S.LEAGUE_RESULTS_PATH.format(path=league_path)
+        key = lambda n: base if n == 1 else base + S.LEAGUE_RESULTS_PAGE.format(page=n)  # noqa: E731
+        today = date.today()
+        out: list = []
+        live: Page | None = None
+        current = 0
+        try:
+            for n in range(1, max_pages + 1):
+                html = self.cache.get(key(n))
+                if html is None:
+                    if live is None:
+                        await self._polite_delay()
+                        live = await self._context.new_page()
+                        resp = await live.goto(base, timeout=config.SCRAPE_TIMEOUT_MS, wait_until="domcontentloaded")
+                        if resp is not None and resp.status >= 400:
+                            raise ScrapeError(f"HTTP {resp.status} sur {base}")
+                        await self._accept_cookies(live)
+                        await self._wait_any(live, S.LEAGUE_RESULTS_READY, config.SCRAPE_TIMEOUT_MS)
+                        current = 1
+                    while current < n:
+                        before = parsers.match_ids(await live.content())
+                        nxt = live.locator(S.RESULTS_NEXT.format(page=current + 1))
+                        if not await nxt.count():
+                            html = None
+                            break
+                        await nxt.first.scroll_into_view_if_needed(timeout=5000)
+                        await nxt.first.click(timeout=5000)
+                        for _ in range(30):
+                            await live.wait_for_timeout(500)
+                            if parsers.match_ids(await live.content()) - before:
+                                break
+                        current += 1
+                    if current < n:
+                        break
+                    await self._scroll_to_bottom(live)
+                    html = await live.content()
+                    self.cache.set(key(n), html)
+                rows = parsers.parse_league_results(html, today)
+                ids = {x.result.match_id for x in out}
+                new = [r for r in rows if r.result.match_id not in ids]
+                out.extend(new)
+                if not new or min(r.day for r in new) < since:
+                    break
+        except PlaywrightError as exc:
+            log.warning("Pagination des résultats interrompue sur %s : %s", base, exc)
+        finally:
+            if live is not None:
+                await live.close()
+        log.info("%s : %d résultats de championnat lus (depuis le %s)", league_path, len(out),
+                 min((r.day for r in out), default=None))
+        return out
+
     async def previous_matches(self, match: RawMatch) -> dict | None:
         """Sections « Previous Matches » de la page du match (forme des clubs en coupe continentale)."""
         if not match.url:

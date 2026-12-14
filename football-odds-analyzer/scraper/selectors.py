@@ -21,6 +21,13 @@ import re
 
 # --- URL ---------------------------------------------------------------------
 DAY_LISTING_PATH = "/matches/football/{date}/"   # date = AAAAMMJJ
+# Résultats de la saison en cours d'un championnat (50 matchs par page, du plus récent au plus ancien)
+LEAGUE_RESULTS_PATH = "/football/{path}/results/"
+LEAGUE_RESULTS_PAGE = "#/page/{page}/"
+LEAGUE_RESULTS_READY = ["a[href*='/football/h2h/']"]
+RESULTS_NEXT = "nav[aria-label='Pagination'] button[aria-label='Go to page {page}']"
+# En-tête de date des pages de résultats : « 06 Dec 2026 », « Today, 13 Dec », « Yesterday, 12 Dec »
+RESULTS_DATE_RE = re.compile(r"^(?:(Today|Yesterday),\s*)?(\d{1,2}) ([A-Z][a-z]{2})(?: (\d{4}))?$")
 MATCH_1X2_ANCHOR = ""                            # l'URL h2h#ID ouvre déjà le 1X2 temps réglementaire
 
 # --- Page « matchs du jour » -------------------------------------------------

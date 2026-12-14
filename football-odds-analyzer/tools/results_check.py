@@ -111,6 +111,9 @@ def summarize(rows: list[dict]) -> dict:
             groups["attaque du favori (3 derniers)"]["0–3 buts" if gf <= 3 else "4–6 buts" if gf <= 6 else "7 buts et plus"].append(r)
             if ultra_row(r):
                 groups["ultra sécurité · attaque du favori"]["0–3 buts" if gf <= 3 else "4 buts et plus"].append(r)
+        if pre.get("fav_n5") == 5:
+            gf5 = pre["fav_gf5"]
+            groups["attaque du favori (5 derniers)"]["0–5 buts" if gf5 <= 5 else "6–9 buts" if gf5 <= 9 else "10 buts et plus"].append(r)
         lo = min(int(r["fav_odds"] * 10) / 10, 1.6)
         groups["cote_favori"][f"{lo:.1f}–{lo + 0.1:.1f}" if lo < 1.6 else "1.6–1.69"].append(r)
         for name, st in r["statuses"].items():

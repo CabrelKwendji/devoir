@@ -62,8 +62,16 @@ def main() -> None:
     if preds:
         results = asyncio.run(fetch_results(days, preds))
         added, pending = evaluate(preds, results)
+    added = [_compact(r) for r in added]
+    if added:
+        # Buts d'avant-match sur 3 et 5 matchs (pages de résultats de championnat) ; facultatif
+        try:
+            from tools.goals_backfill import fill_pre
+            log.info("Buts d'avant-match : %d ligne(s) complétée(s)", asyncio.run(fill_pre(added)))
+        except Exception as exc:  # le bilan reste valable sans ces données
+            log.warning("Buts d'avant-match non lus : %s", exc)
     for r in added:
-        rows[r["id"]] = _compact(r)
+        rows[r["id"]] = r
 
     ordered = sorted(rows.values(), key=lambda r: r["kickoff"], reverse=True)[:MAX_ROWS]
     report = {

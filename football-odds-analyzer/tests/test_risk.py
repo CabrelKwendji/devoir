@@ -95,3 +95,27 @@ def test_pre_match_goals_and_attack_group():
     assert s["attaque du favori (3 derniers)"]["0–3 buts"]["n"] == 1
     assert s["attaque du favori (3 derniers)"]["7 buts et plus"]["victoires"] == 1
     assert s["ultra sécurité · attaque du favori"]["4 buts et plus"]["n"] == 1
+
+
+def test_league_results_parser_and_pre_from_results():
+    from datetime import date
+    from pathlib import Path
+    from analysis.goals import pre_from_results, team_last
+    from scraper.parsers import parse_league_results
+    html = (Path(__file__).parent / "fixtures" / "league_results.html").read_text(encoding="utf-8")
+    res = parse_league_results(html, date(2026, 12, 13))
+    assert [(x.day.isoformat(), x.result.home, x.result.home_goals) for x in res] == [
+        ("2026-12-13", "Ajax", 2), ("2026-12-06", "Ajax", 4), ("2026-11-29", "Telstar", 1),
+        ("2026-11-29", "Cambuur", 0), ("2026-11-22", "Ajax", 0)]  # le match reporté est ignoré
+    # avant le 13 décembre : Ajax 4-0, 1-1 (à Telstar), 0-2
+    assert team_last(res, "ajax", date(2026, 12, 13), 3) == [(4, 0), (1, 1), (0, 2)]
+    pre = pre_from_results(res, "Ajax", "Cambuur", date(2026, 12, 13))
+    assert pre["fav_gf3"] == 5 and pre["fav_ga3"] == 3 and pre["fav_pts3"] == 4 and pre["fav_n"] == 3
+    assert pre["fav_n5"] == 3 and pre["out_gf3"] == 0 and pre["out_n"] == 1
+    assert pre_from_results(res, "Inconnu FC", "Autre", date(2026, 12, 13)) is None
+
+
+def test_league_paths_from_registry():
+    from tools.goals_backfill import league_paths
+    assert league_paths("Pays-Bas", "Eredivisie")[0] == "netherlands/eredivisie"
+    assert league_paths("Nulle part", "Rien") == []

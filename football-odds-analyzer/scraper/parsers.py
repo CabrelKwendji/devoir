@@ -352,6 +352,23 @@ def match_ids(html: str) -> set[str]:
     return set(re.findall(r'href="/football/h2h/[^"#]+/#([A-Za-z0-9]{8})"', html))
 
 
+def _result_from_anchor(a) -> MatchResult | None:
+    """Ligne de résultat (lien du match) : statut, équipes, score."""
+    mid = S.MATCH_LINK_RE.match(a["href"]).group(3)
+    ps = [p for p in a.find_all("p")]
+    if len(ps) < 3:
+        return None
+    status_p = ps[0]
+    spans = status_p.find_all("span")
+    status = _text(spans[0]) if spans else _text(status_p)
+    names = [_text(p) for p in ps[1:] if _text(p)]
+    goals = [int(_text(sp)) for sp in a.find_all("span") if re.fullmatch(r"\d+", _text(sp)) and sp.find_parent("p") is None]
+    if len(names) < 2:
+        return None
+    return MatchResult(mid, status, names[0], names[1],
+                       goals[0] if len(goals) >= 2 else None, goals[1] if len(goals) >= 2 else None)
+
+
 def parse_results(html: str) -> dict[str, MatchResult]:
     """Scores des lignes d'une page /matches/football/AAAAMMJJ/ (toutes les lignes avec un ID)."""
     soup = BeautifulSoup(html, "lxml")
@@ -360,18 +377,53 @@ def parse_results(html: str) -> dict[str, MatchResult]:
         mid = S.MATCH_LINK_RE.match(a["href"]).group(3)
         if mid in out:
             continue
-        ps = [p for p in a.find_all("p")]
-        if len(ps) < 3:
+        r = _result_from_anchor(a)
+        if r is not None:
+            out[mid] = r
+    return out
+
+
+@dataclass
+class DatedResult:
+    day: date
+    result: MatchResult
+
+
+def _results_day(m: re.Match, today: date) -> date | None:
+    rel, d, mon, year = m.groups()
+    try:
+        parsed = datetime.strptime(f"{int(d):02d} {mon} {year or today.year}", "%d %b %Y").date()
+    except ValueError:
+        return None
+    if not year and parsed > today:  # « Today, 02 Jan » lu le 1er janvier : année précédente impossible, l'inverse oui
+        parsed = parsed.replace(year=parsed.year - 1)
+    return parsed
+
+
+def parse_league_results(html: str, today: date) -> list[DatedResult]:
+    """Matchs terminés d'une page /football/<pays>/<ligue>/results/, datés par les en-têtes de jour.
+
+    Les en-têtes (« 06 Dec 2026 », « Yesterday, 12 Dec ») précèdent leurs matchs dans le document.
+    Les matchs reportés, arrêtés ou sans score sont ignorés.
+    """
+    soup = BeautifulSoup(html, "lxml")
+    current: date | None = None
+    seen: set[str] = set()
+    out: list[DatedResult] = []
+    for node in soup.descendants:
+        if isinstance(node, str):
+            m = S.RESULTS_DATE_RE.match(" ".join(node.split()))
+            if m and node.parent is not None and node.parent.find_parent("a") is None:
+                current = _results_day(m, today) or current
             continue
-        status_p = ps[0]
-        spans = status_p.find_all("span")
-        status = _text(spans[0]) if spans else _text(status_p)
-        names = [_text(p) for p in ps[1:] if _text(p)]
-        goals = [int(_text(sp)) for sp in a.find_all("span") if re.fullmatch(r"\d+", _text(sp)) and sp.find_parent("p") is None]
-        if len(names) < 2:
+        if node.name != "a" or not S.MATCH_LINK_RE.match(node.get("href") or ""):
             continue
-        out[mid] = MatchResult(mid, status, names[0], names[1],
-                               goals[0] if len(goals) >= 2 else None, goals[1] if len(goals) >= 2 else None)
+        r = _result_from_anchor(node)
+        if r is None or r.match_id in seen or current is None:
+            continue
+        seen.add(r.match_id)
+        if r.finished and r.home_goals is not None:
+            out.append(DatedResult(current, r))
     return out
 
 
