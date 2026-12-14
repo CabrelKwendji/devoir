@@ -120,6 +120,7 @@ def main() -> None:
     ap.add_argument("--out", default=str(config.DATA_DIR / "snapshot.json"))
     ap.add_argument("--days", type=int, default=config.DAYS_AHEAD)
     ap.add_argument("--no-scrape", action="store_true", help="exporter la base sans nouvelle extraction")
+    ap.add_argument("--no-goals", action="store_true", help="ne pas lire les buts d'avant-match (pages de résultats)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s : %(message)s")
     init_db()
@@ -130,6 +131,15 @@ def main() -> None:
         if summary.get("status") != "ok":
             raise SystemExit(f"Extraction en échec : {summary}")
     snap = build_snapshot()
+    if not args.no_scrape and not args.no_goals:
+        # Buts sur 3 et 5 matchs (badge « outsider muet ») : facultatif, l'instantané reste valable sans
+        try:
+            import asyncio
+            from tools.goals_backfill import add_pre_to_snapshot
+            n = asyncio.run(add_pre_to_snapshot(snap["matches"], config.FAVORITE_MAX_ODDS, config.OUTSIDER_MIN_ODDS))
+            print(f"Buts d'avant-match : {n} match(s) complété(s)")
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Buts d'avant-match non lus : %s", exc)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(snap, ensure_ascii=False), encoding="utf-8")
     size = Path(args.out).stat().st_size

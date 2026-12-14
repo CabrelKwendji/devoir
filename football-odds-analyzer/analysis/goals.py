@@ -10,6 +10,16 @@ from datetime import date
 from scraper.parsers import DatedResult
 
 WINDOWS = (3, 5)
+# « Outsider muet » : outsider ayant marqué au plus 4 buts sur ses 5 derniers matchs de championnat.
+# Backtest du 14 juin au 13 décembre 2026 : ultra sécurité + outsider muet = 69 V, 8 N, 1 D sur 78
+# (88.5 %, pour 76.7 % prévus par les cotes), contre 84.4 % pour l'ultra sécurité seule.
+WEAK_OUT_GOALS = 4
+MUET_LABEL = "outsider muet"
+
+
+def weak_outsider(pre: dict | None) -> bool:
+    """Outsider ayant marqué <= WEAK_OUT_GOALS buts sur 5 matchs (5 matchs connus exigés)."""
+    return bool(pre) and pre.get("out_n5") == 5 and pre.get("out_gf5", 99) <= WEAK_OUT_GOALS
 
 
 def _norm(name: str) -> str:

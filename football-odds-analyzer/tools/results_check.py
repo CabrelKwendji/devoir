@@ -22,6 +22,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 import config
+from analysis.goals import WEAK_OUT_GOALS, weak_outsider
 from analysis.risk import ULTRA_LABEL, is_ultra_safe, pre_match_goals
 from scraper.oddsportal import OddsPortalScraper
 
@@ -111,6 +112,11 @@ def summarize(rows: list[dict]) -> dict:
             groups["attaque du favori (3 derniers)"]["0–3 buts" if gf <= 3 else "4–6 buts" if gf <= 6 else "7 buts et plus"].append(r)
             if ultra_row(r):
                 groups["ultra sécurité · attaque du favori"]["0–3 buts" if gf <= 3 else "4 buts et plus"].append(r)
+        if pre.get("out_n5") == 5:
+            og = pre["out_gf5"]
+            groups["attaque de l'outsider (5 derniers)"]["0–4 buts (outsider muet)" if og <= WEAK_OUT_GOALS else "5–7 buts" if og <= 7 else "8 buts et plus"].append(r)
+            if ultra_row(r):
+                groups["ultra sécurité · outsider muet"]["outsider muet" if weak_outsider(pre) else "outsider qui marque"].append(r)
         if pre.get("fav_n5") == 5:
             gf5 = pre["fav_gf5"]
             groups["attaque du favori (5 derniers)"]["0–5 buts" if gf5 <= 5 else "6–9 buts" if gf5 <= 9 else "10 buts et plus"].append(r)
@@ -171,7 +177,7 @@ def evaluate(preds: dict[str, dict], results: dict) -> tuple[list[dict], list[di
                 "score": a["score"], "verdict": verdict(a["score"]) if a["score"] is not None else "N/D",
                 "statuses": a["statuses"], "prediction_at": m["_stamp"],
                 "risk": rk["profile"], "risk_signals": rk["signals"],
-                "pre": pre_match_goals(m.get("sports")),
+                "pre": m.get("pre") or pre_match_goals(m.get("sports")),
                 "kind": m.get("kind") or "championnat"}
         if r is None or not r.finished:
             pending.append({**base, "status": r.status if r else "introuvable"})

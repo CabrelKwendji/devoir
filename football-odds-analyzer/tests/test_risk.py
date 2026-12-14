@@ -119,3 +119,46 @@ def test_league_paths_from_registry():
     from tools.goals_backfill import league_paths
     assert league_paths("Pays-Bas", "Eredivisie")[0] == "netherlands/eredivisie"
     assert league_paths("Nulle part", "Rien") == []
+
+
+def test_weak_outsider_badge_and_groups():
+    from analysis.goals import weak_outsider
+    from tools.results_check import summarize
+    assert weak_outsider({"out_n5": 5, "out_gf5": 4}) is True
+    assert weak_outsider({"out_n5": 5, "out_gf5": 5}) is False
+    assert weak_outsider({"out_n5": 4, "out_gf5": 2}) is False  # 5 matchs connus exigés
+    assert weak_outsider(None) is False
+    base = {"score": 3, "verdict": "Favori confirmé", "fav_home": True, "tier": 1, "implied": 0.75,
+            "statuses": {"H2H": "favorable"}, "kind": "championnat", "fav_odds": 1.30,
+            "risk": PROFILE_SAFE, "risk_signals": []}
+    rows = [dict(base, pre={"out_n5": 5, "out_gf5": 3}, fav_result="V"),
+            dict(base, pre={"out_n5": 5, "out_gf5": 9}, fav_result="N")]
+    s = summarize(rows)
+    assert s["ultra sécurité · outsider muet"]["outsider muet"]["victoires"] == 1
+    assert s["attaque de l'outsider (5 derniers)"]["8 buts et plus"]["nuls"] == 1
+
+
+def test_add_pre_to_snapshot_selects_threshold_matches(monkeypatch):
+    import asyncio
+    from datetime import date
+    from pathlib import Path
+    import scraper.oddsportal as op
+    from scraper.parsers import parse_league_results
+    from tools import goals_backfill
+    html = (Path(__file__).parent / "fixtures" / "league_results.html").read_text(encoding="utf-8")
+    results = parse_league_results(html, date(2026, 12, 13))
+
+    class FakeScraper:
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return None
+        async def league_results(self, path, since, max_pages=3): return results
+
+    monkeypatch.setattr(op, "OddsPortalScraper", FakeScraper)
+    matches = [
+        {"country": "Pays-Bas", "league": "Eredivisie", "home": "Ajax", "away": "Cambuur", "kickoff": "2026-12-13T14:00",
+         "o1": 1.35, "ox": 5.6, "o2": 6.9, "kind": "championnat"},
+        {"country": "Pays-Bas", "league": "Eredivisie", "home": "PSV", "away": "Ajax", "kickoff": "2026-12-13T14:00",
+         "o1": 2.1, "ox": 3.4, "o2": 3.3, "kind": "championnat"},  # hors seuils : ignoré
+    ]
+    n = asyncio.run(goals_backfill.add_pre_to_snapshot(matches, 1.70, 4.00))
+    assert n == 1 and matches[0]["pre"]["fav_gf3"] == 5 and "pre" not in matches[1]

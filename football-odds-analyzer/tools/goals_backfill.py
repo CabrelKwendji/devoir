@@ -73,6 +73,40 @@ async def fill_pre(rows: list[dict], everything: bool = False) -> int:
     return done
 
 
+async def add_pre_to_snapshot(matches: list[dict], fav_max: float, out_min: float) -> int:
+    """Ajoute `pre` (buts sur 3 et 5 matchs avant le coup d'envoi) aux matchs à venir dans les seuils."""
+    from scraper.oddsportal import OddsPortalScraper, ScrapeError
+
+    by_league: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    for m in matches:
+        o1, o2 = m.get("o1"), m.get("o2")
+        if not o1 or not o2 or m.get("kind") == "continental":
+            continue
+        fav, out = (o1, o2) if o1 <= o2 else (o2, o1)
+        if fav < fav_max and out > out_min:
+            by_league[(m["country"], m["league"])].append(m)
+    done = 0
+    since = date.today() - timedelta(days=LOOKBACK_DAYS)
+    async with OddsPortalScraper() as sc:
+        for (country, league), items in sorted(by_league.items()):
+            results = []
+            for path in league_paths(country, league):
+                try:
+                    results = await sc.league_results(path, since)
+                except ScrapeError as exc:
+                    log.warning("Résultats illisibles pour %s : %s", path, exc)
+                if results:
+                    break
+            for m in items:
+                fav_home = m["o1"] <= m["o2"]
+                fav, out = (m["home"], m["away"]) if fav_home else (m["away"], m["home"])
+                pre = pre_from_results(results, fav, out, date.fromisoformat(m["kickoff"][:10])) if results else None
+                if pre:
+                    m["pre"] = pre
+                    done += 1
+    return done
+
+
 def main() -> None:
     from tools.results_check import summarize
 
