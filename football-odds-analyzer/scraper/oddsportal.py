@@ -308,8 +308,9 @@ class OddsPortalScraper:
             await page.mouse.wheel(0, 4000)
             await page.wait_for_timeout(random.randint(600, 1200))
 
-    async def league_results(self, league_path: str, since: date, max_pages: int = 3) -> list:
-        """Matchs terminés de la saison en cours (page « results »), jusqu'à couvrir la date `since`.
+    async def league_results(self, league_path: str, since: date | None, max_pages: int = 3) -> list:
+        """Matchs terminés de la saison en cours (page « results »), jusqu'à couvrir la date `since`
+        (toute la saison si `since` vaut None, dans la limite de `max_pages`).
 
         La pagination se fait par boutons (« Next ») : l'adresse « #/page/N/ » ne sert que de clé de cache.
         """
@@ -354,7 +355,7 @@ class OddsPortalScraper:
                 ids = {x.result.match_id for x in out}
                 new = [r for r in rows if r.result.match_id not in ids]
                 out.extend(new)
-                if not new or min(r.day for r in new) < since:
+                if not new or (since is not None and min(r.day for r in new) < since):
                     break
         except PlaywrightError as exc:
             log.warning("Pagination des résultats interrompue sur %s : %s", base, exc)

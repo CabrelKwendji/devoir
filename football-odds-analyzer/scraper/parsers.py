@@ -387,6 +387,7 @@ def parse_results(html: str) -> dict[str, MatchResult]:
 class DatedResult:
     day: date
     result: MatchResult
+    odds: list[float] | None = None  # 1 / X / 2 affichées sur la page de résultats (meilleures cotes)
 
 
 def _results_day(m: re.Match, today: date) -> date | None:
@@ -423,7 +424,7 @@ def parse_league_results(html: str, today: date) -> list[DatedResult]:
             continue
         seen.add(r.match_id)
         if r.finished and r.home_goals is not None:
-            out.append(DatedResult(current, r))
+            out.append(DatedResult(current, r, _row_odds(node.parent) or None))
     return out
 
 
