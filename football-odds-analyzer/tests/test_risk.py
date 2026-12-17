@@ -162,3 +162,14 @@ def test_add_pre_to_snapshot_selects_threshold_matches(monkeypatch):
     ]
     n = asyncio.run(goals_backfill.add_pre_to_snapshot(matches, 1.70, 4.00))
     assert n == 1 and matches[0]["pre"]["fav_gf3"] == 5 and "pre" not in matches[1]
+
+
+def test_results_date_header_with_cup_stage():
+    """Les pages résultats des coupes suffixent la date par la phase (« 10 Dec 2026  - League phase »)."""
+    from scraper import selectors as S
+    from scraper.parsers import _results_day
+    for txt, want in [("10 Dec 2026  - League phase", date(2026, 12, 10)),
+                      ("Today, 17 Dec  - League phase", date(2026, 12, 17)),
+                      ("06 Dec 2026", date(2026, 12, 6))]:
+        m = S.RESULTS_DATE_RE.match(" ".join(txt.split()))
+        assert m and _results_day(m, date(2026, 12, 17)) == want
