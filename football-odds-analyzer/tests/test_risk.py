@@ -167,6 +167,7 @@ def test_add_pre_to_snapshot_selects_threshold_matches(monkeypatch):
 def test_results_date_header_with_cup_stage():
     """Les pages résultats des coupes suffixent la date par la phase (« 10 Dec 2026  - League phase »)."""
     from scraper import selectors as S
+    from datetime import date
     from scraper.parsers import _results_day
     for txt, want in [("10 Dec 2026  - League phase", date(2026, 12, 10)),
                       ("Today, 17 Dec  - League phase", date(2026, 12, 17)),
